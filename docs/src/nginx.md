@@ -776,3 +776,51 @@ location /assets/ {
 - VitePress、Vue Router、React Router 都可能遇到类似问题。
 - 如果站点部署在子路径，还要配置正确的 base。
 :::
+
+## 17、Nginx 如何获取真实客户端 IP
+当 Nginx 前面还有负载均衡、CDN 或反向代理时，`$remote_addr` 可能是上一层代理 IP。需要通过转发头和 realip 模块还原真实客户端 IP。
+
+::: details 详情
+### 常见请求头
+
+常见头包括：
+
+```nginx
+X-Real-IP
+X-Forwarded-For
+```
+
+代理转发时通常会设置：
+
+```nginx
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+### realip 配置
+
+如果信任上一层代理，可以配置：
+
+```nginx
+set_real_ip_from 10.0.0.0/8;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+```
+
+这样 Nginx 可以从指定请求头中取真实 IP。
+
+### 安全风险
+
+不能无条件信任客户端传来的 `X-Forwarded-For`。
+
+攻击者可以伪造这个头。
+
+只有来自可信代理的头才应该被采信。
+
+### 注意事项
+
+- `set_real_ip_from` 要配置可信代理网段。
+- CDN 场景要同步 CDN 的出口 IP 段。
+- 日志格式要记录真实 IP 和代理链路。
+- 限流和风控依赖真实 IP 时尤其要谨慎。
+:::
