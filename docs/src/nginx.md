@@ -1243,3 +1243,46 @@ add_header Access-Control-Allow-Credentials "true" always;
 - 后端接口仍然要做鉴权。
 - 多环境域名要维护白名单，避免误放生产接口。
 :::
+
+## 27、Nginx 常见安全响应头有哪些
+Nginx 可以统一添加安全响应头，降低点击劫持、MIME 嗅探、明文传输和部分 XSS 风险。它适合作为 Web 安全防护的一部分。
+
+::: details 详情
+### 常见配置
+
+```nginx
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header X-XSS-Protection "0" always;
+```
+
+这些头可以统一加在 server 或 location 中。
+
+### CSP
+
+内容安全策略可以限制资源来源：
+
+```nginx
+add_header Content-Security-Policy "default-src 'self'" always;
+```
+
+CSP 很强，但配置不当也容易影响业务资源加载。
+
+### HSTS
+
+HTTPS 站点可以配置：
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000" always;
+```
+
+它会要求浏览器后续优先使用 HTTPS。
+
+### 注意事项
+
+- 安全响应头不能替代应用层安全编码。
+- CSP 上线前最好先用 Report-Only 观察。
+- HSTS 配错可能导致 HTTP 回退困难。
+- 不同业务页面可能需要不同安全策略。
+:::
