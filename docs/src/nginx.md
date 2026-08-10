@@ -1111,3 +1111,49 @@ Nginx 会先按 `listen` 找到对应端口，再根据 `Host` 匹配 `server_na
 - 一个 listen 地址端口只能有一个默认 server。
 - 排查串站问题时要看 `nginx -T` 的最终配置。
 :::
+
+## 24、Nginx master 和 worker 进程模型是什么
+Nginx 使用 master/worker 多进程模型。master 负责管理配置和 worker 生命周期，worker 负责真正处理客户端连接和请求。
+
+::: details 详情
+### master 进程
+
+master 进程主要负责：
+
+- 读取和校验配置。
+- 启动 worker。
+- 接收 reload、stop 等信号。
+- 管理 worker 进程。
+
+master 不直接处理普通业务请求。
+
+### worker 进程
+
+worker 进程负责：
+
+- 接收连接。
+- 读取请求。
+- 转发请求。
+- 返回响应。
+- 写日志。
+
+每个 worker 通常是单线程事件循环模型，可以处理大量连接。
+
+### 常见配置
+
+```nginx
+worker_processes auto;
+events {
+  worker_connections 10240;
+}
+```
+
+`worker_processes auto` 会按 CPU 核数自动设置 worker 数量。
+
+### 注意事项
+
+- worker 数量不是越多越好。
+- 最大连接数受 worker 数量、worker_connections 和系统文件描述符限制。
+- reload 时 master 会启动新 worker，再让旧 worker 平滑退出。
+- CPU 密集型逻辑不适合放在 Nginx 层处理。
+:::
