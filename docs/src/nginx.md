@@ -1333,3 +1333,70 @@ if ($invalid_referer) {
 - 重要资源应使用签名 URL、鉴权或临时链接。
 - 防盗链规则要先灰度，避免误伤搜索引擎和合法业务入口。
 :::
+
+## 29、Nginx 如何做 IP 黑白名单
+Nginx 可以用 `allow` 和 `deny` 指令实现 IP 访问控制，常用于后台入口、管理接口、内网资源和临时封禁。
+
+::: details 详情
+### 白名单配置
+
+只允许指定 IP 访问：
+
+```nginx
+location /admin/ {
+  allow 10.0.0.0/8;
+  allow 192.168.1.10;
+  deny all;
+
+  proxy_pass http://admin_backend;
+}
+```
+
+前面的 `allow` 命中后放行，最后的 `deny all` 拒绝其他来源。
+
+### 黑名单配置
+
+拒绝指定 IP：
+
+```nginx
+location / {
+  deny 203.0.113.10;
+  deny 203.0.113.0/24;
+  allow all;
+
+  proxy_pass http://app_backend;
+}
+```
+
+### 匹配顺序
+
+`allow` 和 `deny` 按配置顺序匹配。
+
+一旦命中规则，就不再继续向下判断。
+
+所以白名单通常写成：
+
+```nginx
+allow trusted_ip;
+deny all;
+```
+
+### 代理场景
+
+如果 Nginx 前面还有 CDN 或负载均衡，直接看到的可能是代理 IP。
+
+这时要配合真实 IP 配置：
+
+```nginx
+set_real_ip_from 10.0.0.0/8;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+```
+
+### 注意事项
+
+- IP 黑白名单适合做入口限制，不适合替代登录鉴权。
+- 真实 IP 配置只能信任自己的代理层。
+- 动态封禁大量 IP 时，通常交给 WAF、防火墙或网关系统。
+- 修改访问控制规则后要先用 `nginx -t` 校验。
+:::
