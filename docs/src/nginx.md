@@ -484,3 +484,52 @@ proxy_send_timeout 3600s;
 - 连接数增加会占用更多资源。
 - 日志中要区分普通 HTTP 请求和长连接请求。
 :::
+
+## 11、Nginx 代理缓存如何配置
+Nginx 可以缓存后端响应，减少后端压力并提升访问速度。代理缓存适合读多写少、内容变化不频繁的接口或页面。
+
+::: details 详情
+### 基本配置
+
+```nginx
+proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=api_cache:10m max_size=1g inactive=60m;
+
+server {
+  location /api/ {
+    proxy_cache api_cache;
+    proxy_cache_valid 200 10m;
+    proxy_pass http://backend;
+  }
+}
+```
+
+`keys_zone` 定义缓存元数据区域，`max_size` 限制缓存大小。
+
+### 缓存 key
+
+可以自定义缓存 key：
+
+```nginx
+proxy_cache_key "$scheme$request_method$host$request_uri";
+```
+
+如果 key 设计不合理，可能导致不同用户的数据互相污染。
+
+### 适合场景
+
+适合缓存：
+
+- 公共接口。
+- 静态页面。
+- 图片缩略图。
+- 变化不频繁的配置数据。
+
+不适合缓存用户敏感数据。
+
+### 注意事项
+
+- 带 Cookie 或 Authorization 的响应要谨慎缓存。
+- 要有缓存失效策略。
+- 缓存命中率需要监控。
+- 缓存层不能替代后端权限校验。
+:::
