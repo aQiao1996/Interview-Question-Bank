@@ -248,3 +248,53 @@ upstream api {
 - 节点权重要结合实际容量调整。
 - 策略变更要观察错误率、延迟和节点负载。
 :::
+
+## 6、Nginx 如何托管静态资源
+Nginx 常用于托管 HTML、CSS、JS、图片等静态资源。核心配置是 `root`、`index`、`try_files` 和缓存响应头。
+
+::: details 详情
+### 基本配置
+
+```nginx
+server {
+  listen 80;
+  server_name example.com;
+  root /var/www/app/dist;
+  index index.html;
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}
+```
+
+这类配置常用于部署前端 SPA 或静态文档站。
+
+### root 和 alias
+
+`root` 会把请求 URI 拼到指定目录后面。
+
+`alias` 会把 location 匹配部分替换成指定目录。
+
+`alias` 常用于把某个路径映射到独立目录。
+
+### 缓存设置
+
+带 hash 的静态资源可以设置长缓存：
+
+```nginx
+location /assets/ {
+  expires 1y;
+  add_header Cache-Control "public, immutable";
+}
+```
+
+HTML 通常不要设置过长缓存。
+
+### 注意事项
+
+- SPA 刷新 404 时通常要配置 `try_files` 回退到 `index.html`。
+- 静态资源目录权限要允许 Nginx 读取。
+- 不要把源码、环境变量文件暴露到静态目录。
+- 缓存策略要配合文件名 hash。
+:::
