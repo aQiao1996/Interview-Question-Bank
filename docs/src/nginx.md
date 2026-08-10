@@ -628,3 +628,55 @@ proxy_read_timeout 30s;
 - 504 常和后端响应超时有关。
 - 调整超时要配合应用日志和 upstream 响应时间分析。
 :::
+
+## 14、Nginx access_log 和 error_log 有什么区别
+`access_log` 记录请求访问情况，`error_log` 记录 Nginx 运行和请求处理中的错误。排查线上问题时通常要结合两类日志一起看。
+
+::: details 详情
+### access_log
+
+访问日志通常记录：
+
+- 客户端 IP。
+- 请求方法和路径。
+- 状态码。
+- 响应大小。
+- User-Agent。
+- 请求耗时。
+- upstream 耗时。
+
+可以自定义日志格式：
+
+```nginx
+log_format main '$remote_addr $request $status $request_time $upstream_response_time';
+access_log /var/log/nginx/access.log main;
+```
+
+### error_log
+
+错误日志记录：
+
+- 配置错误。
+- 连接后端失败。
+- 权限问题。
+- 文件不存在。
+- upstream 超时。
+
+错误级别包括 debug、info、notice、warn、error、crit 等。
+
+### 排查方式
+
+常见思路：
+
+- access_log 看请求是否进来。
+- status 看返回状态码。
+- request_time 看是否慢。
+- error_log 看具体失败原因。
+
+### 注意事项
+
+- 高流量站点要控制日志量。
+- 日志中不要记录敏感信息。
+- 日志轮转要配置好，避免磁盘打满。
+- upstream 相关字段对排查后端问题很有帮助。
+:::
