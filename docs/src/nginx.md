@@ -59,3 +59,46 @@ proxy_set_header X-Forwarded-Proto $scheme;
 - WebSocket 需要额外配置连接升级头。
 - 日志、超时、缓存和错误页要结合业务场景配置。
 :::
+
+## 2、Nginx 中 server 和 location 是如何匹配的
+Nginx 会先根据监听端口和 `server_name` 选择 `server`，再在该 `server` 内根据 URI 匹配 `location`。理解匹配顺序是排查路由错误的基础。
+
+::: details 详情
+### server 匹配
+
+Nginx 会先根据 `listen` 端口和请求头里的 `Host` 匹配虚拟主机。
+
+例如：
+
+```nginx
+server {
+  listen 80;
+  server_name example.com;
+}
+```
+
+如果没有命中具体 `server_name`，请求可能落到默认 server。
+
+### location 匹配
+
+常见匹配类型包括：
+
+- `=`：精确匹配。
+- `^~`：前缀匹配，命中后不再走正则。
+- `~`：区分大小写正则。
+- `~*`：不区分大小写正则。
+- 普通前缀匹配。
+
+### 常见误区
+
+多个 location 同时看起来能匹配时，要按 Nginx 的优先级判断，而不是按文件书写顺序简单判断。
+
+正则 location 可能覆盖普通前缀匹配。
+
+### 注意事项
+
+- 默认站点不要随便配置成业务站点。
+- `server_name` 要包含实际访问域名。
+- location 匹配异常时，先用 `nginx -T` 查看最终加载配置。
+- 修改配置后要先 `nginx -t` 再 reload。
+:::
