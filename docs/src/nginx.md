@@ -725,3 +725,54 @@ rewrite ^/old/(.*)$ /new/$1 last;
 - 永久重定向会被浏览器缓存，配置前要谨慎。
 - 改 URL 规则要考虑 SEO 和历史链接兼容。
 :::
+
+## 16、前端 SPA 刷新 404 如何用 Nginx 解决
+前端 SPA 使用 History 路由时，浏览器刷新子路径会直接请求服务器。如果服务器没有对应文件，就可能返回 404，通常需要用 `try_files` 回退到 `index.html`。
+
+::: details 详情
+### 问题原因
+
+例如前端路由是：
+
+```txt
+/user/123
+```
+
+用户刷新时，浏览器会向 Nginx 请求 `/user/123`。
+
+但静态目录里通常没有这个文件。
+
+### 常见配置
+
+```nginx
+server {
+  root /var/www/app/dist;
+  index index.html;
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}
+```
+
+如果找不到真实文件，就返回 `index.html`，再由前端路由接管。
+
+### 静态资源不能误回退
+
+如果 JS 或 CSS 资源缺失，不应总是返回 HTML。
+
+可以给静态资源单独配置：
+
+```nginx
+location /assets/ {
+  try_files $uri =404;
+}
+```
+
+### 注意事项
+
+- 只对 SPA 页面路径回退到 `index.html`。
+- 静态资源缺失应该返回 404，方便排查。
+- VitePress、Vue Router、React Router 都可能遇到类似问题。
+- 如果站点部署在子路径，还要配置正确的 base。
+:::
