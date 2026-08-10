@@ -1451,3 +1451,56 @@ log_format main '$remote_addr $request '
 - 大量 499 仍然值得关注，因为它可能暴露用户等待时间过长。
 - 排查时要结合 upstream 响应时间、客户端日志和链路追踪。
 :::
+
+## 31、Nginx 如何配置 HSTS
+HSTS 是 HTTP Strict Transport Security，用来告诉浏览器后续访问该站点时强制使用 HTTPS。Nginx 可以通过 `Strict-Transport-Security` 响应头配置。
+
+::: details 详情
+### 基本配置
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name example.com;
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+}
+```
+
+`max-age` 表示浏览器记住这个规则的时间，单位是秒。
+
+### 包含子域名
+
+如果希望所有子域名也强制 HTTPS：
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+```
+
+这要求所有子域名都已经正确支持 HTTPS。
+
+### preload
+
+进一步可以配置：
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+```
+
+`preload` 表示希望加入浏览器内置的 HSTS 预加载列表。
+
+一旦加入预加载列表，用户首次访问前也会被强制使用 HTTPS。
+
+### 为什么要加 always
+
+`always` 表示即使响应是 4xx 或 5xx，也添加该响应头。
+
+这样可以保证浏览器尽可能稳定地接收到 HSTS 策略。
+
+### 注意事项
+
+- 首次上线可以先设置较短的 `max-age`。
+- 确认 HTTPS、证书续期和所有子域名都稳定后，再增加时间。
+- `includeSubDomains` 和 `preload` 风险较高，不能随便开启。
+- HSTS 只对浏览器有效，不能替代服务端 HTTP 到 HTTPS 的重定向。
+:::
