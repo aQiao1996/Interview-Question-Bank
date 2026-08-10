@@ -1070,3 +1070,44 @@ location /images/ {
 - 静态资源 404 时要先确认实际映射路径。
 - 不要把敏感目录通过 `alias` 暴露出去。
 :::
+
+## 23、Nginx default_server 有什么作用
+`default_server` 用于指定某个监听地址和端口上的默认虚拟主机。当请求没有匹配到任何 `server_name` 时，会落到默认 server。
+
+::: details 详情
+### 基本配置
+
+```nginx
+server {
+  listen 80 default_server;
+  server_name _;
+  return 444;
+}
+```
+
+这个 server 会接住没有命中其他域名的请求。
+
+### 匹配逻辑
+
+Nginx 会先按 `listen` 找到对应端口，再根据 `Host` 匹配 `server_name`。
+
+如果没有匹配成功，就使用该端口上的默认 server。
+
+如果没有显式配置 `default_server`，通常会使用该端口第一个加载的 server。
+
+### 常见用途
+
+默认 server 常用于：
+
+- 拒绝未知域名访问。
+- 避免请求误落到业务站点。
+- 返回固定错误页。
+- 作为安全兜底入口。
+
+### 注意事项
+
+- 不要让默认 server 指向核心业务站点。
+- 多个配置文件加载顺序可能影响默认 server。
+- 一个 listen 地址端口只能有一个默认 server。
+- 排查串站问题时要看 `nginx -T` 的最终配置。
+:::
