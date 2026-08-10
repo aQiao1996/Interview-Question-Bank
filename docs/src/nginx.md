@@ -348,3 +348,51 @@ brotli_types text/plain text/css application/javascript application/json image/s
 - HTTPS 下压缩要注意敏感数据和安全风险。
 - 可以优先对文本资源启用压缩。
 :::
+
+## 8、Nginx 如何配置 HTTPS
+Nginx 配置 HTTPS 需要监听 443、配置证书和私钥，并通常把 HTTP 请求重定向到 HTTPS。证书续期和安全协议配置也要纳入运维。
+
+::: details 详情
+### 基本配置
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name example.com;
+
+  ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+  }
+}
+```
+
+HTTP 可以跳转到 HTTPS：
+
+```nginx
+server {
+  listen 80;
+  server_name example.com;
+  return 301 https://$host$request_uri;
+}
+```
+
+### 证书来源
+
+常见方式：
+
+- Let's Encrypt。
+- 云厂商证书。
+- 企业内部 CA。
+
+生产环境要关注证书有效期。
+
+### 注意事项
+
+- 私钥文件权限要严格控制。
+- 证书续期后要 reload Nginx。
+- 老旧 TLS 协议要逐步禁用。
+- 多域名要确认证书覆盖所有 `server_name`。
+:::
