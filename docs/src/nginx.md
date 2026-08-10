@@ -145,3 +145,51 @@ location /api/ {
 - 配合 rewrite 使用时更要小心路径重复或丢失。
 - 线上改路径规则要考虑缓存和客户端版本。
 :::
+
+## 4、Nginx upstream 负载均衡如何配置
+`upstream` 用于定义一组后端服务，Nginx 可以把请求按一定策略转发到不同实例，实现负载均衡和故障摘除。
+
+::: details 详情
+### 基本配置
+
+```nginx
+upstream api_servers {
+  server 10.0.0.1:3000;
+  server 10.0.0.2:3000;
+}
+
+server {
+  location /api/ {
+    proxy_pass http://api_servers;
+  }
+}
+```
+
+请求会被转发到 `api_servers` 中的后端。
+
+### 常用参数
+
+可以配置：
+
+- `weight`：权重。
+- `max_fails`：失败次数。
+- `fail_timeout`：失败判定窗口。
+- `backup`：备用节点。
+- `down`：临时下线节点。
+
+### 适合场景
+
+适合多个后端实例共同承接流量，例如：
+
+- 多个 Node 服务实例。
+- 多台 Java 应用服务器。
+- 灰度环境少量节点。
+- 临时备用节点。
+
+### 注意事项
+
+- Nginx 开源版健康检查主要依赖被动失败判定。
+- 后端服务要有健康检查和监控。
+- 上游节点变更后要 reload Nginx。
+- 负载均衡不能替代服务自身的限流和熔断。
+:::
