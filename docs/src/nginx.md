@@ -1012,3 +1012,61 @@ ss -lntp
 - 发布后突然出现要优先回看配置、端口和健康检查。
 - 生产排查要保留日志和现场再重启。
 :::
+
+## 22、Nginx 中 root 和 alias 有什么区别
+`root` 和 `alias` 都可以映射静态文件目录，但路径拼接方式不同。`root` 会把 URI 拼到目录后面，`alias` 会用指定目录替换 location 匹配部分。
+
+::: details 详情
+### root
+
+```nginx
+location /images/ {
+  root /var/www;
+}
+```
+
+访问：
+
+```txt
+/images/a.png
+```
+
+实际查找：
+
+```txt
+/var/www/images/a.png
+```
+
+### alias
+
+```nginx
+location /images/ {
+  alias /data/static/;
+}
+```
+
+访问：
+
+```txt
+/images/a.png
+```
+
+实际查找：
+
+```txt
+/data/static/a.png
+```
+
+### 常见场景
+
+`root` 适合站点根目录。
+
+`alias` 适合把某个 URL 前缀映射到完全不同的物理目录。
+
+### 注意事项
+
+- `alias` 配合前缀 location 时，目录末尾通常要带 `/`。
+- `alias` 和 `try_files` 一起用时要特别小心路径。
+- 静态资源 404 时要先确认实际映射路径。
+- 不要把敏感目录通过 `alias` 暴露出去。
+:::
