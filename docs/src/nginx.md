@@ -1199,3 +1199,47 @@ events {
 - 长连接会占用连接数。
 - 性能调优要结合 CPU、内存、连接数和 upstream 响应时间。
 :::
+
+## 26、Nginx 如何配置跨域 CORS
+Nginx 可以通过添加 CORS 响应头处理浏览器跨域请求。常见配置包括允许来源、方法、请求头，以及对预检请求的处理。
+
+::: details 详情
+### 基本响应头
+
+```nginx
+add_header Access-Control-Allow-Origin "https://example.com" always;
+add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS" always;
+add_header Access-Control-Allow-Headers "Content-Type, Authorization" always;
+```
+
+这些响应头告诉浏览器当前跨域访问是否被允许。
+
+### 预检请求
+
+对 `OPTIONS` 请求可以直接返回：
+
+```nginx
+if ($request_method = OPTIONS) {
+  return 204;
+}
+```
+
+预检请求通过后，浏览器才会发送正式请求。
+
+### 携带 Cookie
+
+如果跨域请求要携带 Cookie：
+
+```nginx
+add_header Access-Control-Allow-Credentials "true" always;
+```
+
+此时 `Access-Control-Allow-Origin` 不能使用 `*`。
+
+### 注意事项
+
+- 不要为了省事给所有来源都放开。
+- CORS 是浏览器策略，不是服务端权限控制。
+- 后端接口仍然要做鉴权。
+- 多环境域名要维护白名单，避免误放生产接口。
+:::
