@@ -869,3 +869,48 @@ proxy_buffering off;
 - 大响应要关注临时文件目录和磁盘 IO。
 - 是否开启要结合响应类型和实时性要求判断。
 :::
+
+## 19、Nginx 上传文件大小限制如何配置
+Nginx 默认会限制请求体大小，上传文件过大时可能返回 413。可以通过 `client_max_body_size` 调整允许的最大请求体大小。
+
+::: details 详情
+### 基本配置
+
+```nginx
+server {
+  client_max_body_size 50m;
+}
+```
+
+也可以放在 `http`、`server` 或 `location` 作用域。
+
+不同作用域的生效范围不同。
+
+### 常见报错
+
+上传超限时常见状态码：
+
+```txt
+413 Request Entity Too Large
+```
+
+这说明请求体超过了 Nginx 允许的最大大小。
+
+### 相关配置
+
+上传大文件还可能需要关注：
+
+- `client_body_timeout`
+- `proxy_read_timeout`
+- `proxy_send_timeout`
+- 后端服务自身上传限制。
+
+Nginx 放开后，后端也可能继续限制。
+
+### 注意事项
+
+- 不要无限放大上传限制。
+- 上传接口要做鉴权和文件类型校验。
+- 大文件上传建议使用分片上传或对象存储直传。
+- 修改后要用真实文件大小验证链路。
+:::
