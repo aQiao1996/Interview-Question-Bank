@@ -533,3 +533,52 @@ proxy_cache_key "$scheme$request_method$host$request_uri";
 - 缓存命中率需要监控。
 - 缓存层不能替代后端权限校验。
 :::
+
+## 12、Nginx 如何做限流
+Nginx 可以通过 `limit_req` 和 `limit_conn` 做请求频率限制和连接数限制，用来保护后端服务，降低突发流量或恶意请求的影响。
+
+::: details 详情
+### 请求限流
+
+```nginx
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate=10r/s;
+
+server {
+  location /api/ {
+    limit_req zone=api_limit burst=20 nodelay;
+    proxy_pass http://backend;
+  }
+}
+```
+
+这里按客户端 IP 限制平均每秒 10 个请求。
+
+### 连接数限制
+
+```nginx
+limit_conn_zone $binary_remote_addr zone=addr:10m;
+
+location /download/ {
+  limit_conn addr 5;
+}
+```
+
+它限制单个客户端同时连接数量。
+
+### 常见用途
+
+限流常用于：
+
+- 登录接口。
+- 短信验证码。
+- 下载接口。
+- 高成本查询接口。
+- 防止简单刷接口。
+
+### 注意事项
+
+- 按 IP 限流时要考虑 NAT 和代理场景。
+- 真实客户端 IP 要正确配置 `real_ip_header`。
+- 限流策略要区分普通接口和核心接口。
+- 限流命中要有日志和监控。
+:::
