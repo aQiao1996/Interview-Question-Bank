@@ -15,6 +15,7 @@ export default [
   { text: "数据库", link: "/database" },
   { text: "系统设计", link: "/system-design" },
   { text: "安全", link: "/security" },
+  { text: "Nginx", link: "/nginx" },
   { text: "Docker", link: "/docker" },
   { text: "DevOps", link: "/devops" },
   { text: "移动端", link: "/mobile" },

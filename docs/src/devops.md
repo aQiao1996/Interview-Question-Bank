@@ -1,66 +1,8 @@
 # DevOps
 
-这里用于整理 DevOps 和部署运维相关面试题，后续按 Nginx、CI/CD、日志、监控告警、灰度发布、回滚、Kubernetes 基础等方向追加。
+这里用于整理 DevOps 和部署运维相关面试题，后续按 CI/CD、日志、监控告警、灰度发布、回滚、Kubernetes 基础等方向追加。
 
-## 1、Nginx 反向代理有什么作用
-Nginx 反向代理是指客户端请求先到 Nginx，再由 Nginx 转发到后端服务。它常用于统一入口、负载均衡、静态资源服务、HTTPS 终止和跨域处理。
-
-::: details 详情
-### 正向代理和反向代理
-
-- 正向代理代理客户端，服务端不知道真实客户端是谁。
-- 反向代理代理服务端，客户端通常不知道后面具体是哪台服务。
-
-常见 Web 部署中，Nginx 多数作为反向代理。
-
-### 基本配置
-
-```nginx
-server {
-  listen 80;
-  server_name example.com;
-
-  location /api/ {
-    proxy_pass http://127.0.0.1:3000/;
-  }
-}
-```
-
-访问 `example.com/api/users` 时，请求会被转发到后端服务。
-
-### 常见作用
-
-- 统一对外域名和端口。
-- 转发请求到后端服务。
-- 做负载均衡。
-- 托管静态资源。
-- 配置 HTTPS 证书。
-- 开启 gzip 或 brotli 压缩。
-- 配置缓存。
-- 处理跨域响应头。
-
-### 反向代理注意请求头
-
-常见需要传递的头：
-
-```nginx
-proxy_set_header Host $host;
-proxy_set_header X-Real-IP $remote_addr;
-proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto $scheme;
-```
-
-后端可以通过这些信息识别真实来源和协议。
-
-### 注意事项
-
-- `proxy_pass` 路径末尾是否带 `/` 会影响转发路径。
-- 上传大文件要配置请求体大小限制。
-- WebSocket 需要额外配置连接升级头。
-- 日志、超时、缓存和错误页要结合业务场景配置。
-:::
-
-## 2、蓝绿发布和灰度发布有什么区别
+## 1、蓝绿发布和灰度发布有什么区别
 蓝绿发布和灰度发布都是降低上线风险的部署策略。蓝绿发布通过两套环境快速切换流量，灰度发布通过逐步放量观察新版本表现。
 
 ::: details 详情
@@ -116,7 +58,7 @@ proxy_set_header X-Forwarded-Proto $scheme;
 - 灰度规则可以按用户、地区、设备、租户或流量比例划分。
 :::
 
-## 3、Kubernetes 中 Pod、Deployment 和 Service 分别是什么
+## 2、Kubernetes 中 Pod、Deployment 和 Service 分别是什么
 Kubernetes 是容器编排平台，Pod、Deployment 和 Service 是最基础的几个概念，分别对应运行单元、部署管理和服务访问。
 
 ::: details 详情
@@ -175,7 +117,7 @@ Service 访问 Pod
 - 标签和选择器是 Kubernetes 资源关联的关键。
 :::
 
-## 4、CI/CD 流水线通常包含哪些阶段
+## 3、CI/CD 流水线通常包含哪些阶段
 CI/CD 流水线用于把代码从提交、验证、构建到部署的过程自动化，减少人为操作错误，提高交付效率和质量。
 
 ::: details 详情
@@ -234,7 +176,7 @@ CI 中常缓存：
 - 不同环境配置要清晰隔离。
 :::
 
-## 5、线上服务监控告警应该关注哪些指标
+## 4、线上服务监控告警应该关注哪些指标
 线上监控告警用于发现系统异常、定位问题和评估服务健康状态。常见指标可以从资源、应用、业务和用户体验几个层面观察。
 
 ::: details 详情
@@ -294,7 +236,7 @@ CI 中常缓存：
 - 监控、日志、链路追踪要配合使用。
 :::
 
-## 6、Kubernetes 如何实现滚动更新和回滚
+## 5、Kubernetes 如何实现滚动更新和回滚
 Kubernetes Deployment 支持滚动更新和回滚，可以在不中断服务的情况下逐步替换旧版本 Pod，并在新版本异常时回退到历史版本。
 
 ::: details 详情
@@ -354,7 +296,7 @@ kubectl rollout history deployment app
 - 回滚代码不等于回滚数据。
 :::
 
-## 7、容器健康检查应该如何设计
+## 6、容器健康检查应该如何设计
 容器健康检查用于判断应用是否存活、是否已经准备好接收流量，以及启动阶段是否完成。合理的健康检查可以减少故障实例对线上流量的影响。
 
 ::: details 详情
@@ -397,7 +339,7 @@ readinessProbe:
 - 健康检查接口要轻量、稳定，并避免输出敏感信息。
 :::
 
-## 8、线上日志采集应该如何设计
+## 7、线上日志采集应该如何设计
 线上日志采集用于把分散在各服务、容器和机器上的日志统一收集、存储、查询和告警，帮助定位问题、审计行为和分析系统运行状态。
 
 ::: details 详情
@@ -446,7 +388,7 @@ readinessProbe:
 - 日志保留周期要结合法规、成本和排障需求设计。
 :::
 
-## 9、不同环境的配置应该如何管理
+## 8、不同环境的配置应该如何管理
 配置管理用于让同一套代码在开发、测试、预发和生产环境中使用不同参数，例如接口地址、数据库连接、开关配置和第三方密钥。
 
 ::: details 详情
@@ -490,7 +432,7 @@ readinessProbe:
 - 生产配置要有备份和回滚方案。
 :::
 
-## 10、Kubernetes 中 requests 和 limits 有什么区别
+## 9、Kubernetes 中 requests 和 limits 有什么区别
 `requests` 表示容器期望获得的最小资源，用于调度决策；`limits` 表示容器最多能使用的资源，用于限制容器资源上限。
 
 ::: details 详情
@@ -542,7 +484,7 @@ CPU 超过限制通常会被限速，内存超过限制可能触发 OOMKilled。
 - 资源配置要结合监控持续调整，而不是一次性写死。
 :::
 
-## 11、Kubernetes Ingress 有什么作用
+## 10、Kubernetes Ingress 有什么作用
 Ingress 用于管理集群外部访问集群内部服务的 HTTP/HTTPS 路由。它可以根据域名、路径等规则把请求转发到不同 Service。
 
 ::: details 详情
@@ -598,7 +540,7 @@ spec:
 - 大流量场景要关注 Ingress Controller 本身的性能和高可用。
 :::
 
-## 12、Helm 在 Kubernetes 中有什么作用
+## 11、Helm 在 Kubernetes 中有什么作用
 Helm 是 Kubernetes 的包管理工具，用于把 Deployment、Service、Ingress、ConfigMap 等资源模板化，并通过 values 配置实现不同环境的复用部署。
 
 ::: details 详情
@@ -652,7 +594,7 @@ Helm 会记录 release 历史，方便升级和回滚。
 - 升级前可以使用 `helm template` 或 `helm diff` 查看实际变更。
 :::
 
-## 13、Kubernetes 滚动发布失败如何排查
+## 12、Kubernetes 滚动发布失败如何排查
 Kubernetes 滚动发布失败通常和镜像拉取、启动失败、健康检查失败、资源不足、配置错误或依赖不可用有关。排查要先看 Pod 状态和事件。
 
 ::: details 详情
@@ -706,7 +648,7 @@ kubectl rollout undo deployment <name>
 - 失败排查要保留日志和事件，不要只重启解决。
 :::
 
-## 14、Kubernetes HPA 是什么
+## 13、Kubernetes HPA 是什么
 HPA 是 Horizontal Pod Autoscaler，用于根据 CPU、内存或自定义指标自动调整 Pod 副本数，提升资源利用率和应对流量波动。
 
 ::: details 详情
@@ -761,7 +703,7 @@ HPA 可以使用：
 - 对队列消费类服务，队列长度通常比 CPU 更能反映压力。
 :::
 
-## 15、Kubernetes Secret 如何使用更安全
+## 14、Kubernetes Secret 如何使用更安全
 Secret 用于保存密码、Token、证书等敏感配置，并以环境变量或挂载文件的方式提供给 Pod 使用。它比 ConfigMap 更适合敏感数据，但默认并不等于绝对安全。
 
 ::: details 详情
@@ -810,7 +752,7 @@ Secret 默认只是 base64 编码，不是加密。
 - Secret 变更后 Pod 不一定自动重启，需要结合部署策略处理。
 :::
 
-## 16、livenessProbe、readinessProbe 和 startupProbe 有什么区别
+## 15、livenessProbe、readinessProbe 和 startupProbe 有什么区别
 Kubernetes 中三类探针分别解决存活、就绪和启动过程判断问题。合理配置探针可以避免流量打到不可用实例，也能减少误重启。
 
 ::: details 详情
@@ -857,7 +799,7 @@ Kubernetes 中三类探针分别解决存活、就绪和启动过程判断问题
 - 探针失败原因要有日志和指标可查。
 :::
 
-## 17、Kubernetes 中 taint 和 toleration 有什么作用
+## 16、Kubernetes 中 taint 和 toleration 有什么作用
 taint 和 toleration 用于控制 Pod 是否可以调度到某些节点。节点通过 taint 表示“不欢迎普通 Pod”，Pod 通过 toleration 表示“可以容忍这个 taint”。
 
 ::: details 详情
@@ -907,7 +849,7 @@ tolerations:
 - 专用节点要结合资源配额和监控一起管理。
 :::
 
-## 18、Kubernetes StatefulSet 适合什么场景
+## 17、Kubernetes StatefulSet 适合什么场景
 StatefulSet 用于部署有状态应用，提供稳定的网络标识、稳定的存储和有序部署能力。它适合数据库、消息队列、协调服务等需要身份稳定的组件。
 
 ::: details 详情
@@ -958,7 +900,7 @@ StatefulSet 提供：
 - 生产数据库是否放在 Kubernetes 中，需要结合团队运维能力评估。
 :::
 
-## 19、Kubernetes HPA 的扩缩容依据是什么
+## 18、Kubernetes HPA 的扩缩容依据是什么
 HPA 用于根据负载自动调整 Pod 副本数，常见依据是 CPU、内存、自定义指标或外部指标。它适合处理流量波动明显、实例可水平扩展的无状态服务。
 
 ::: details 详情
@@ -992,7 +934,7 @@ CPU 和内存适合通用场景，业务指标更能反映真实压力。
 - HPA 不能替代容量规划，突发流量仍要预留缓冲。
 :::
 
-## 20、滚动发布和回滚要注意什么
+## 19、滚动发布和回滚要注意什么
 滚动发布是在不中断整体服务的前提下，逐步替换旧版本实例。它的核心是控制发布节奏、观察指标，并在异常时快速回滚到稳定版本。
 
 ::: details 详情
@@ -1046,7 +988,7 @@ strategy:
 - 发布系统要保留每次发布的操作记录。
 :::
 
-## 21、日志、指标和链路追踪分别解决什么问题
+## 20、日志、指标和链路追踪分别解决什么问题
 日志、指标和链路追踪是可观测性的三个核心手段。日志用于还原事件细节，指标用于观察趋势和告警，链路追踪用于分析一次请求经过了哪些服务以及耗时在哪里。
 
 ::: details 详情
@@ -1096,7 +1038,7 @@ strategy:
 - 告警要基于用户影响，而不只是机器资源。
 :::
 
-## 22、Helm 在 Kubernetes 中有什么作用
+## 21、Helm 在 Kubernetes 中有什么作用
 Helm 是 Kubernetes 的包管理工具，用于把一组 Kubernetes 资源模板化、版本化并统一发布。它可以降低复杂应用部署和升级的维护成本。
 
 ::: details 详情
@@ -1132,7 +1074,7 @@ Helm 主要解决：
 - 回滚前要确认数据库变更是否兼容。
 :::
 
-## 23、Kubernetes Ingress 解决什么问题
+## 22、Kubernetes Ingress 解决什么问题
 Ingress 用于管理集群外部访问集群内部服务的 HTTP 和 HTTPS 流量。它可以基于域名、路径等规则把请求转发到不同 Service。
 
 ::: details 详情
@@ -1181,7 +1123,7 @@ www.example.com   -> web-service
 - 生产环境要监控入口延迟、错误率和连接数。
 :::
 
-## 24、蓝绿发布和滚动发布有什么区别
+## 23、蓝绿发布和滚动发布有什么区别
 蓝绿发布会同时保留蓝、绿两套完整环境，通过切换流量完成版本发布。滚动发布则是在同一套环境中逐步替换实例。
 
 ::: details 详情
