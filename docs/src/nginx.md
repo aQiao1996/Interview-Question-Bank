@@ -582,3 +582,49 @@ location /download/ {
 - 限流策略要区分普通接口和核心接口。
 - 限流命中要有日志和监控。
 :::
+
+## 13、Nginx 常见超时配置有哪些
+Nginx 超时配置用于控制客户端连接、请求体读取、后端连接和后端响应等待时间。合理设置超时可以避免连接长期占用资源。
+
+::: details 详情
+### 客户端超时
+
+常见配置：
+
+```nginx
+client_header_timeout 10s;
+client_body_timeout 30s;
+send_timeout 30s;
+keepalive_timeout 65s;
+```
+
+这些配置影响客户端和 Nginx 之间的连接。
+
+### 后端代理超时
+
+```nginx
+proxy_connect_timeout 5s;
+proxy_send_timeout 30s;
+proxy_read_timeout 30s;
+```
+
+- `proxy_connect_timeout`：连接后端超时时间。
+- `proxy_send_timeout`：向后端发送请求超时。
+- `proxy_read_timeout`：等待后端响应超时。
+
+### 如何设置
+
+要结合接口特征设置：
+
+- 普通 API 通常不应太长。
+- 文件上传下载要适当放宽。
+- WebSocket 长连接要单独配置。
+- 慢查询接口应优先优化后端。
+
+### 注意事项
+
+- 超时过短会误伤正常请求。
+- 超时过长会占用连接和内存。
+- 504 常和后端响应超时有关。
+- 调整超时要配合应用日志和 upstream 响应时间分析。
+:::
