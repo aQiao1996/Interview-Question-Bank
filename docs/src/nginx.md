@@ -438,3 +438,49 @@ HTTP/2 标准本身不强制 HTTPS。
 - 开启后要通过浏览器 DevTools 或 curl 验证协议。
 - 老客户端兼容性要结合业务用户群体评估。
 :::
+
+## 10、Nginx 如何代理 WebSocket
+Nginx 代理 WebSocket 时需要支持 HTTP 协议升级，把客户端连接从普通 HTTP 升级为 WebSocket 长连接。
+
+::: details 详情
+### 基本配置
+
+```nginx
+location /ws/ {
+  proxy_pass http://127.0.0.1:3000;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+}
+```
+
+关键是 `Upgrade` 和 `Connection` 这两个头。
+
+### 超时设置
+
+WebSocket 是长连接，通常要调整超时：
+
+```nginx
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+```
+
+否则连接可能被 Nginx 提前断开。
+
+### 常见问题
+
+常见故障包括：
+
+- 缺少升级头。
+- 后端没有支持 WebSocket。
+- 代理超时太短。
+- 负载均衡后会话不一致。
+
+### 注意事项
+
+- WebSocket 服务要有心跳机制。
+- 多实例部署时要考虑消息广播或会话共享。
+- 连接数增加会占用更多资源。
+- 日志中要区分普通 HTTP 请求和长连接请求。
+:::
