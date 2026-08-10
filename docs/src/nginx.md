@@ -1286,3 +1286,50 @@ add_header Strict-Transport-Security "max-age=31536000" always;
 - HSTS 配错可能导致 HTTP 回退困难。
 - 不同业务页面可能需要不同安全策略。
 :::
+
+## 28、Nginx 如何配置防盗链
+Nginx 可以通过检查 `Referer` 请求头限制图片、视频、压缩包等静态资源被第三方站点直接引用。常用指令是 `valid_referers` 和 `$invalid_referer`。
+
+::: details 详情
+### 基本配置
+
+```nginx
+location ~* \.(jpg|jpeg|png|gif|webp|mp4|zip)$ {
+  valid_referers none blocked server_names *.example.com;
+
+  if ($invalid_referer) {
+    return 403;
+  }
+}
+```
+
+`valid_referers` 用来声明允许的来源。
+
+`$invalid_referer` 为真时，说明来源不在允许范围内。
+
+### 参数含义
+
+- `none`：允许没有 Referer 的请求，比如用户直接访问资源地址。
+- `blocked`：允许 Referer 被代理或安全软件隐藏的请求。
+- `server_names`：允许当前 server_name。
+- `*.example.com`：允许指定域名及子域名。
+
+### 替代处理
+
+不一定只能返回 403，也可以返回默认图片：
+
+```nginx
+if ($invalid_referer) {
+  rewrite ^ /assets/images/forbidden.png break;
+}
+```
+
+也可以配合 CDN 的防盗链能力实现。
+
+### 注意事项
+
+- Referer 可以被伪造，防盗链不是强鉴权。
+- 移动 App、隐私浏览器或代理环境可能没有 Referer。
+- 重要资源应使用签名 URL、鉴权或临时链接。
+- 防盗链规则要先灰度，避免误伤搜索引擎和合法业务入口。
+:::
