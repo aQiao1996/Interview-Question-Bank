@@ -298,3 +298,53 @@ HTML 通常不要设置过长缓存。
 - 不要把源码、环境变量文件暴露到静态目录。
 - 缓存策略要配合文件名 hash。
 :::
+
+## 7、Nginx 如何开启 gzip 或 brotli 压缩
+Nginx 可以通过压缩响应内容减少传输体积，提升页面加载速度。常见压缩方式是 gzip，brotli 压缩率通常更高但需要模块支持。
+
+::: details 详情
+### gzip 配置
+
+```nginx
+gzip on;
+gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+gzip_min_length 1024;
+gzip_comp_level 5;
+```
+
+`gzip_types` 控制哪些类型参与压缩。
+
+`gzip_comp_level` 越高压缩率越高，但 CPU 成本也更高。
+
+### brotli
+
+brotli 通常需要额外模块。
+
+如果环境支持，可以配置：
+
+```nginx
+brotli on;
+brotli_types text/plain text/css application/javascript application/json image/svg+xml;
+```
+
+现代浏览器通常支持 brotli。
+
+### 不适合压缩的内容
+
+一般不需要压缩：
+
+- jpg。
+- png。
+- webp。
+- mp4。
+- zip。
+
+这些格式本身已经压缩，再压缩收益很小。
+
+### 注意事项
+
+- 压缩会消耗 CPU。
+- 大流量站点要观察 CPU 和响应时间。
+- HTTPS 下压缩要注意敏感数据和安全风险。
+- 可以优先对文本资源启用压缩。
+:::
