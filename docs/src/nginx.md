@@ -680,3 +680,48 @@ access_log /var/log/nginx/access.log main;
 - 日志轮转要配置好，避免磁盘打满。
 - upstream 相关字段对排查后端问题很有帮助。
 :::
+
+## 15、Nginx 中 rewrite 和 return 有什么区别
+`rewrite` 用于按规则重写 URI，`return` 用于直接返回状态码或跳转地址。简单重定向优先用 `return`，复杂路径改写才考虑 `rewrite`。
+
+::: details 详情
+### return
+
+常见 HTTPS 跳转：
+
+```nginx
+server {
+  listen 80;
+  server_name example.com;
+  return 301 https://$host$request_uri;
+}
+```
+
+`return` 语义清晰，执行成本低。
+
+### rewrite
+
+`rewrite` 可以按正则改写路径：
+
+```nginx
+rewrite ^/old/(.*)$ /new/$1 last;
+```
+
+它适合复杂路径迁移或兼容旧 URL。
+
+### 常见 flag
+
+常见 flag 包括：
+
+- `last`：重新进行 location 匹配。
+- `break`：停止当前 rewrite 处理。
+- `redirect`：临时重定向。
+- `permanent`：永久重定向。
+
+### 注意事项
+
+- 简单跳转不要滥用 rewrite。
+- rewrite 规则过多会增加理解和排查成本。
+- 永久重定向会被浏览器缓存，配置前要谨慎。
+- 改 URL 规则要考虑 SEO 和历史链接兼容。
+:::
