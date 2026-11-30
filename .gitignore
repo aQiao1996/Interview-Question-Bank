@@ -26,4 +26,5 @@ docs/.vitepress/cache
 docs/.vitepress/dist
 
 .history/
-AGENTS.md
+.workbuddy/
+.claude/

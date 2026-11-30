@@ -2937,3 +2937,142 @@ parentPort.postMessage(result);
 一句话：I/O 密集靠事件循环天然支持，CPU 密集必须另开线程或进程。
 :::
 
+## 51、PM2 是什么，线上 Node 服务如何做进程守护
+一句话：PM2 是给 Node 进程当“保姆”的工具——进程挂了帮你拉起，多核没用满帮你开多个实例，还能顺手收日志、做不停机重启。
+
+::: details 详情
+### 为什么需要它
+
+裸跑 `node app.js` 是没有任何兜底的：一个未捕获异常、一次 OOM 都会让进程退出，服务直接 502。
+
+进程守护实际要解决四件事：崩溃自动重启、多核利用、日志收集、不停机发布。
+
+### 核心能力
+
+| 能力 | 说明 |
+| --- | --- |
+| 进程守护 | 进程退出后自动拉起，可限制重启次数和间隔 |
+| cluster 模式 | `-i max` 按 CPU 核数起多个实例，内置负载均衡 |
+| 日志管理 | 统一收集 stdout / stderr 到文件，支持按大小切割 |
+| 零停机重启 | `pm2 reload` 逐个替换实例，配合优雅关闭不掐断连接 |
+| 开机自启 | `pm2 startup` + `pm2 save` 固化进程列表 |
+| 监控 | `pm2 monit`、`pm2 list` 查看 CPU、内存和重启次数 |
+
+### 常用命令
+
+```bash
+pm2 start app.js --name api -i max   # 按 CPU 核数起多个实例
+pm2 list                             # 查看进程状态和重启次数
+pm2 logs api                         # 查看日志
+pm2 reload api                       # 零停机重启，逐个替换实例
+pm2 restart api                      # 硬重启，会中断连接
+pm2 stop api
+pm2 delete api
+pm2 save && pm2 startup              # 保存进程列表并设置开机自启
+```
+
+### 用配置文件固化启动参数
+
+线上不建议每次都手敲命令，用 `ecosystem.config.js`：
+
+```js
+module.exports = {
+  apps: [
+    {
+      name: "api",
+      script: "./src/index.js",
+      instances: "max",
+      exec_mode: "cluster",
+      max_memory_restart: "800M",
+      env_production: { NODE_ENV: "production", PORT: 3000 },
+      out_file: "./logs/out.log",
+      error_file: "./logs/error.log",
+    },
+  ],
+};
+```
+
+```bash
+pm2 start ecosystem.config.js --env production
+```
+
+### 一次典型的线上发布
+
+1. 拉代码、装依赖（`pnpm install --prod`）。
+2. 执行数据库迁移等前置脚本。
+3. `pm2 reload api` 逐个替换实例：新实例起来开始接流量，老实例处理完存量请求后退出。
+4. 观察 `pm2 list` 的 restart 次数和错误日志，异常就回滚代码再 reload 一次。
+
+第 3 步能不能做到不断连接，取决于服务有没有监听 `SIGINT` / `SIGTERM` 做优雅关闭，详见“服务如何做优雅关闭”那一题。
+
+### 几个真实的坑
+
+- `max_memory_restart` 会把内存泄漏变成“定时重启”，问题只是被掩盖；重启次数持续增长就是信号，该去查泄漏而不是调大阈值。
+- cluster 模式下每个实例都会执行一遍定时任务，需要加分布式锁或单独拆一个跑任务的进程。
+- 会话、上传的临时文件、本地缓存都存在各自进程里，多实例下会串味，要外置到 Redis 或对象存储。
+- 多实例会按倍数放大数据库连接数，连接池要按实例数重新算。
+- PM2 只管进程，管不了机器。整机宕机、需要跨机扩缩容时还是得靠 Docker + K8s，这时通常让容器的 PID 1 直接跑 node，由编排负责重启。
+
+一句话：PM2 解决“单机上进程别死、多核别浪费”，跨机器和高可用要交给容器编排。
+:::
+
+## 52、setTimeout(fn, 0)、setImmediate、process.nextTick 有什么区别
+三者根本不在一个层级：`process.nextTick` 在当前操作做完后立刻执行，`setTimeout` 和 `setImmediate` 都是事件循环里的阶段回调，前者属于 timers 阶段，后者属于 check 阶段。
+
+::: details 详情
+### 三个层级对照
+
+| 对比项 | `process.nextTick` | `setImmediate` | `setTimeout(fn, 0)` |
+| --- | --- | --- | --- |
+| 所在队列 | nextTick 队列（微任务级别） | check 阶段 | timers 阶段 |
+| 执行时机 | 当前同步代码或当前回调执行完立即清空 | poll 阶段走完就执行 | 至少 1ms 后的 timers 阶段 |
+| 相对顺序 | 最优先，先于 Promise 微任务 | 主线程中与 `setTimeout` 顺序不确定 | 主线程中与 `setImmediate` 顺序不确定 |
+| 能否取消 | 不能 | `clearImmediate` | `clearTimeout` |
+| 典型用途 | 让状态先一致再通知、事件触发前收尾 | 让出事件循环、把大任务分批 | 真正的延迟、轮询、超时控制 |
+
+### 主线程里的顺序
+
+```js
+process.nextTick(() => console.log("nextTick"));
+Promise.resolve().then(() => console.log("promise"));
+setTimeout(() => console.log("setTimeout"), 0);
+setImmediate(() => console.log("setImmediate"));
+console.log("sync");
+```
+
+前三行是稳定的，后两行可能互换：
+
+```
+sync
+nextTick
+promise
+setTimeout / setImmediate   // 顺序不确定
+```
+
+原因：`setTimeout(fn, 0)` 的 0 会被补成 1ms。事件循环走到 timers 阶段时，这 1ms 有没有过完，取决于进程启动和同步代码花了多久；没到就跳过 timers 直接进 poll，于是 `setImmediate` 先执行。
+
+### I/O 回调里的顺序
+
+放进 I/O 回调里就确定了：此时已经处在 poll 阶段，下一步就是 check 阶段，而 timers 要等下一轮。
+
+```js
+const fs = require("fs");
+
+fs.readFile(__filename, () => {
+  setTimeout(() => console.log("setTimeout"), 0);
+  setImmediate(() => console.log("setImmediate"));
+});
+// 稳定输出：setImmediate → setTimeout
+```
+
+### 怎么选
+
+- 想在本轮操作之后、I/O 之前把状态收尾（比如发射事件前先给变量赋值）→ `process.nextTick`。
+- 想把大任务拆批、让事件循环喘口气 → `setImmediate`，它不会饿死 timers 和 I/O。
+- 想延迟一段时间执行或做超时控制 → `setTimeout`，它只保证“不早于”，不保证精确。
+
+一个坑：`process.nextTick` 递归会饿死事件循环，`setImmediate` 递归不会，原因见“说说对事件循环机制的理解”那一题。
+
+一句话：nextTick 是“当前这轮马上办”，setImmediate 是“这一圈走完就办”，setTimeout 是“过一会儿再办”。
+:::
+
