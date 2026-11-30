@@ -269,6 +269,11 @@ setTimeout2
 - 任务优先级
   > - `process.nextTick()` 的优先级通常高于其他异步任务（在 Node 12+ 的 ESM 模块中，顶层代码本身处于微任务里，Promise 回调会先于 nextTick 执行）。
   > - `setTimeout` 和 `setImmediate` 的优先级取决于事件循环的阶段。
+- 注意事项
+  > - 不要在主线程执行长时间 CPU 任务，会阻塞事件循环。
+  > - 递归调用 `process.nextTick` 可能饿死事件循环（本质也是死循环：回调每轮都正常返回，但 nextTick 队列永远清不空，事件循环推进不到下一个阶段，`setTimeout` 和 I/O 回调全都执行不了）。
+  > - 排查接口延迟时可以关注 event loop delay 指标。
+  > - Node 版本差异可能影响部分细节（如微任务清空时机），回答时要说明版本上下文。
 :::
 
 ## 4、说说对 Node.js 中的 `process` 的理解
@@ -895,7 +900,79 @@ JWT 分成了三部分，头部（Header）、载荷（Payload）、签名（Sig
   - 安全性依赖于密钥：如果密钥泄露，JWT 的安全性将受到威胁。
 :::
 
-## 14、请简述重新登录 Refresh Token 的原理
+## 14、Node.js 中 JWT 鉴权中间件如何实现
+上一题讲的是 JWT 是什么，这一题讲服务端怎么写：登录成功签发 Token，中间件统一校验，校验通过后把用户信息挂到请求上下文。
+
+::: details 详情
+### 整体流程
+
+1. 用户登录成功，服务端用密钥签发 JWT，返回给客户端。
+2. 客户端每次请求在请求头带上 `Authorization: Bearer <token>`。
+3. 鉴权中间件统一拦截，校验签名和过期时间。
+4. 校验通过，把用户信息挂到 `req.user`，交给后续路由。
+5. 校验失败，直接返回 401。
+
+### 签发 Token
+
+```js
+const jwt = require("jsonwebtoken");
+
+function signToken(user) {
+  return jwt.sign(
+    { sub: user.id, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "2h" }
+  );
+}
+```
+
+### 鉴权中间件
+
+```js
+function authMiddleware(req, res, next) {
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+
+  if (!token) {
+    return res.status(401).json({ message: "未登录" });
+  }
+
+  try {
+    // 签名不对、已过期、iss/aud 不匹配都会抛错
+    const payload = jwt.verify(token, process.env.JWT_SECRET, {
+      issuer: "my-app",
+      audience: "my-app",
+    });
+    req.user = payload;
+    next();
+  } catch (err) {
+    return res.status(401).json({ message: "Token 无效或已过期" });
+  }
+}
+
+// 只给需要登录的路由挂上
+app.get("/profile", authMiddleware, (req, res) => {
+  res.json({ user: req.user });
+});
+```
+
+### 中间件要做的事
+
+- 从请求头提取 Token。
+- 校验签名、过期时间（`exp`）、签发方（`iss`）和受众（`aud`）。
+- 需要时查库确认用户是否仍然有效。
+- 把用户信息注入请求上下文 `req.user`。
+- 区分“没带 Token”（401）和“带了但权限不够”（403）。
+
+### 注意事项
+
+- JWT 一旦签发，在过期前默认难以主动失效，高安全场景要配合黑名单、短过期时间和 Refresh Token（见下一题）。
+- 不要把密码、手机号、身份证号等敏感信息放进 JWT，Payload 只是 Base64 编码，不是加密。
+- 密钥放环境变量并定期轮换，不要写死在代码里。
+- 权限变更后，旧 Token 的权限会滞后到过期，必要时强制重新登录。
+:::
+
+## 15、请简述重新登录 Refresh Token 的原理
 ::: details 详情
 Refresh Token，将会话管理流程改进如下：
 - 客户端使用用户名密码进行认证。
@@ -909,7 +986,7 @@ Refresh Token，将会话管理流程改进如下：
 Refresh Token 提供了服务端禁用用户 Token 的方式，当用户需要登出或禁用用户时，只需要将服务端的 `Refresh Token` 禁用或删除，用户就会在 `Access Token` 过期后，由于无法获取到新的 `Access Token` 而再也无法访问需要认证的接口。这样的方式虽然会有一定的窗口期（取决于 `Access Token` 的失效时间），但是结合用户登出时客户端删除 `Access Token` 的操作，基本上可以适应常规情况下对用户认证鉴权的精度要求。
 :::
 
-## 15、如何手写一个 EventEmitter
+## 16、如何手写一个 EventEmitter
 `EventEmitter` 是 Node.js 中非常常见的事件发布订阅模式实现。它允许我们注册事件、触发事件、移除事件监听器。
 
 ::: details 详情
@@ -1007,7 +1084,7 @@ emitter.emit("login", "Jerry");
 - 如果事件数量很多，可以进一步考虑取消后清理空数组，避免内存浪费。
 :::
 
-## 16、说说对 Node.js 中 cluster 的理解
+## 17、说说对 Node.js 中 cluster 的理解
 `cluster` 是 Node.js 提供的多进程模块，用于创建多个工作进程，让 Node 服务可以更好地利用多核 CPU。
 
 ::: details 详情
@@ -1061,15 +1138,28 @@ if (cluster.isPrimary) {
 - 提升 Web 服务的并发处理能力。
 - 工作进程异常退出后自动重启，提高服务可用性。
 
+### 生产环境的进程管理
+
+除了 fork 多个 worker，生产环境还要考虑：
+
+- worker 异常退出后自动拉起。
+- 优雅关闭与滚动重启。
+- 日志聚合。
+- 进程间通信。
+
+很多项目会直接用 PM2、容器编排或 Kubernetes 来管理多进程和多实例。
+
 ### 注意事项
 
 - 多进程之间内存不共享，不能直接共享变量。
+- 会话状态应放到 Redis、数据库等外部存储。
 - 进程间通信需要使用 IPC、消息队列、Redis 等方案。
-- 如果需要生产级进程管理，通常会使用 PM2、Docker、Kubernetes 等工具。
-- 对 CPU 密集型任务，cluster 可以提升多核利用率；对 I/O 密集型任务，也要结合实际瓶颈分析。
+- CPU 密集任务仍可能阻塞当前 worker，cluster 只提升多核利用率。
+- 多进程会放大数据库连接数、缓存连接数，定时任务也可能重复执行，需要专门处理。
+- 对 I/O 密集型任务，要结合实际瓶颈分析。
 :::
 
-## 17、Node.js 中间件洋葱模型是什么
+## 18、Node.js 中间件洋葱模型是什么
 洋葱模型是一种中间件执行模型，常见于 Koa。请求会按照中间件注册顺序从外到内执行，遇到 `await next()` 后进入下一个中间件，后续逻辑再从内到外返回执行。
 
 ::: details 详情
@@ -1132,7 +1222,7 @@ app.use(async (ctx, next) => {
 - 洋葱模型适合做请求前后都需要处理的逻辑。
 :::
 
-## 18、Node.js 中 child_process 有哪些常用方法
+## 19、Node.js 中 child_process 有哪些常用方法
 `child_process` 是 Node.js 用于创建子进程的内置模块，常用于执行系统命令、启动脚本、处理 CPU 密集型任务或和其他进程通信。
 
 ::: details 详情
@@ -1217,7 +1307,7 @@ child.on("message", message => {
 - CPU 密集型任务可以放到子进程，避免阻塞主进程事件循环。
 :::
 
-## 19、Node.js 中如何处理未捕获异常
+## 20、Node.js 中如何处理未捕获异常
 Node.js 中未捕获异常如果没有被处理，可能会导致进程退出。常见异常包括同步代码异常、Promise 未处理拒绝、异步回调异常等。
 
 ::: details 详情
@@ -1269,7 +1359,7 @@ process.on("unhandledRejection", reason => {
 - 结合日志、监控、告警定位问题。
 :::
 
-## 20、Node.js 服务如何做日志记录
+## 21、Node.js 服务如何做日志记录
 Node.js 服务中的日志用于记录请求、错误、性能和业务关键行为，方便排查问题、追踪链路和做线上监控。
 
 ::: details 详情
@@ -1319,7 +1409,7 @@ function logger(req, res, next) {
 - 错误日志和告警规则要配合使用，避免只记录不处理。
 :::
 
-## 21、Node.js 服务常见的安全防护有哪些
+## 22、Node.js 服务常见的安全防护有哪些
 Node.js 服务的安全防护需要从输入校验、认证鉴权、依赖安全、运行时隔离和日志监控等多个方面处理。
 
 ::: details 详情
@@ -1358,7 +1448,7 @@ Node.js 服务的安全防护需要从输入校验、认证鉴权、依赖安全
 - 发生未捕获异常时优雅退出，并由进程管理工具重启。
 :::
 
-## 22、Node.js 服务如何排查内存泄漏
+## 23、Node.js 服务如何排查内存泄漏
 Node.js 内存泄漏通常表现为进程内存持续上涨、GC 后无法回落、接口变慢或进程被系统杀掉。
 
 ::: details 详情
@@ -1394,6 +1484,7 @@ setInterval(() => {
 - 对比不同时间点的堆快照，查看持续增长的对象类型。
 - 压测某个接口，观察是否每次调用都会增加无法释放的对象。
 - 检查缓存、数组、Map、事件监听器、定时器等长期引用。
+- 也可以用 clinic.js、heapdump 或 APM 监控来采集和分析堆快照。
 
 ### 处理建议
 
@@ -1407,9 +1498,15 @@ setInterval(() => {
 - 接入内存、GC、事件循环延迟等监控指标。
 - 配置进程管理工具，在异常退出后自动拉起。
 - 对内存持续上涨设置告警，避免问题扩大。
+
+### 注意事项
+
+- 内存上涨不一定都是泄漏，可能是正常缓存或 V8 堆扩容，关键看 GC 后能否回落。
+- 生产环境抓快照可能影响性能，要谨慎操作。
+- 修复后要用压测或长时间运行验证内存趋势。
 :::
 
-## 23、Node.js 中 worker_threads 有什么作用
+## 24、Node.js 中 worker_threads 有什么作用
 `worker_threads` 用于在 Node.js 中创建工作线程，适合处理 CPU 密集型任务，避免阻塞主线程事件循环。
 
 ::: details 详情
@@ -1471,7 +1568,7 @@ parentPort.postMessage(result);
 - 主线程和 worker 通信需要考虑数据序列化成本。
 :::
 
-## 24、Node.js Stream 中背压是什么
+## 25、Node.js Stream 中背压是什么
 背压是指数据写入速度大于消费速度时，系统通过暂停或减缓数据生产来避免内存持续堆积。
 
 ::: details 详情
@@ -1528,7 +1625,7 @@ function writeData(writable, chunks) {
 - 背压是流式处理稳定性的关键机制。
 :::
 
-## 25、Node.js 中 AsyncLocalStorage 有什么作用
+## 26、Node.js 中 AsyncLocalStorage 有什么作用
 `AsyncLocalStorage` 用于在异步调用链中保存和读取上下文数据，常用于记录 requestId、用户信息和链路追踪信息。
 
 ::: details 详情
@@ -1585,7 +1682,7 @@ function logger(message) {
 - 它适合传递上下文信息，不适合替代正常的业务参数传递。
 :::
 
-## 26、Node.js 中 diagnostics_channel 有什么作用
+## 27、Node.js 中 diagnostics_channel 有什么作用
 `diagnostics_channel` 是 Node.js 提供的诊断通道模块，用于在应用和库之间发布、订阅诊断事件，常用于监控、链路追踪和性能分析。
 
 ::: details 详情
@@ -1636,7 +1733,7 @@ diagnosticsChannel.channel("app.request").subscribe(message => {
 - 不要在诊断消息中包含密码、Token 等敏感信息。
 :::
 
-## 27、Node.js 中 perf_hooks 有什么作用
+## 28、Node.js 中 perf_hooks 有什么作用
 `perf_hooks` 是 Node.js 提供的性能测量模块，可以用于记录代码执行耗时、函数耗时和性能时间线。
 
 ::: details 详情
@@ -1693,7 +1790,7 @@ performance.measure("task", "task-start", "task-end");
 - 单次耗时容易受环境影响，应结合多次采样和实际业务指标分析。
 :::
 
-## 28、Node.js 中如何使用 AbortController 取消异步任务
+## 29、Node.js 中如何使用 AbortController 取消异步任务
 `AbortController` 用于给异步任务提供取消信号，常见于取消请求、超时控制和组件卸载后的任务清理。
 
 ::: details 详情
@@ -1755,7 +1852,7 @@ function task(signal) {
 - 取消后要区分取消错误和真实业务错误。
 :::
 
-## 29、Node.js 中 timer.unref 和 timer.ref 有什么作用
+## 30、Node.js 中 timer.unref 和 timer.ref 有什么作用
 `timer.unref()` 和 `timer.ref()` 用于控制定时器是否会阻止 Node.js 进程退出。
 
 ::: details 详情
@@ -1804,7 +1901,7 @@ timer.ref();
 - 关键业务逻辑不要依赖 `unref` 定时器一定执行。
 :::
 
-## 30、Node.js 中 createRequire 有什么作用
+## 31、Node.js 中 createRequire 有什么作用
 `createRequire` 用于在 ES Module 中创建一个 CommonJS 风格的 `require` 函数，方便加载只支持 `require` 的资源或依赖。
 
 ::: details 详情
@@ -1844,7 +1941,7 @@ const mod = await import("./config.js");
 - 如果依赖本身已经支持 ESM，优先使用标准 `import`。
 :::
 
-## 31、Node.js 中 AsyncResource 有什么作用
+## 32、Node.js 中 AsyncResource 有什么作用
 `AsyncResource` 用于手动创建和管理异步资源，帮助 Node.js 正确追踪自定义异步任务的上下文。
 
 ::: details 详情
@@ -1899,7 +1996,7 @@ task.run(() => {
 - 它更偏底层能力，面试中重点说明使用场景和上下文传播问题。
 :::
 
-## 32、Node.js 中 crypto 模块常见用途有哪些
+## 33、Node.js 中 crypto 模块常见用途有哪些
 `crypto` 是 Node.js 内置加密模块，常用于哈希、签名、随机数生成、密码存储和数据加解密。
 
 ::: details 详情
@@ -1956,7 +2053,7 @@ crypto.scrypt("password", "salt", 64, (err, derivedKey) => {
 - 密钥要放在安全配置或密钥管理服务中，不要提交到代码仓库。
 :::
 
-## 33、Node.js 服务如何做优雅关闭
+## 34、Node.js 服务如何做优雅关闭
 优雅关闭是指服务收到退出信号后，不再接收新请求，同时等待正在处理的请求、数据库连接和后台任务安全结束。
 
 ::: details 详情
@@ -2014,7 +2111,7 @@ function shutdown() {
 - 关闭流程要能重复调用，避免多个信号导致重复清理。
 :::
 
-## 34、Node.js 中 EventEmitter 的 MaxListenersExceededWarning 是什么
+## 35、Node.js 中 EventEmitter 的 MaxListenersExceededWarning 是什么
 `MaxListenersExceededWarning` 是 `EventEmitter` 在同一个事件上注册过多监听器时给出的告警，通常提示可能存在监听器没有及时移除导致的内存泄漏风险。
 
 ::: details 详情
@@ -2064,7 +2161,7 @@ node --trace-warnings app.js
 - 监听器闭包可能持有大对象、请求上下文或连接对象，长期不释放会放大内存问题。
 :::
 
-## 35、Node.js 中 module.exports 和 exports 有什么区别
+## 36、Node.js 中 module.exports 和 exports 有什么区别
 `module.exports` 是 CommonJS 模块真正导出的对象，`exports` 只是指向 `module.exports` 的一个初始引用。
 
 ::: details 详情
@@ -2125,7 +2222,7 @@ module.exports = function () {};
 - 不要在同一个模块里随意混用两种风格，容易造成导出结果不符合预期。
 :::
 
-## 36、package.json 中 exports 字段有什么作用
+## 37、package.json 中 exports 字段有什么作用
 `exports` 字段用于声明一个 npm 包允许外部导入哪些入口，以及在不同环境下使用哪些构建产物。它可以限制包的公开 API，并支持条件导出。
 
 ::: details 详情
@@ -2187,7 +2284,7 @@ import utils from "my-lib/utils";
 - 它和 CommonJS 模块里的 `exports` 变量不是同一个概念。
 :::
 
-## 37、Node.js 中 process.cwd() 和 __dirname 有什么区别
+## 38、Node.js 中 process.cwd() 和 __dirname 有什么区别
 `process.cwd()` 返回当前进程的工作目录，`__dirname` 返回当前模块文件所在目录。两者都和路径有关，但语义完全不同。
 
 ::: details 详情
@@ -2260,7 +2357,7 @@ const __dirname = dirname(__filename);
 - 不要用字符串拼接路径，优先使用 `path.resolve` 或 `path.join`。
 :::
 
-## 38、Node.js 服务如何设计接口限流
+## 39、Node.js 服务如何设计接口限流
 接口限流用于限制单位时间内的请求数量，防止暴力破解、恶意刷接口、突发流量打垮服务，也可以保护下游数据库和第三方服务。
 
 ::: details 详情
@@ -2329,7 +2426,7 @@ Retry-After: 60
 - 限流日志要记录命中规则，方便排查误伤。
 :::
 
-## 39、Node.js 服务中数据库连接池有什么作用
+## 40、Node.js 服务中数据库连接池有什么作用
 数据库连接池用于复用数据库连接，避免每个请求都新建和销毁连接，从而降低连接开销、控制并发数量并提升服务稳定性。
 
 ::: details 详情
@@ -2403,7 +2500,7 @@ await pool.end();
 - 多实例部署时，总连接数要按实例数一起计算。
 :::
 
-## 40、Node.js 服务中如何理解缓存穿透、击穿和雪崩
+## 41、Node.js 服务中如何理解缓存穿透、击穿和雪崩
 缓存穿透、缓存击穿和缓存雪崩都是缓存系统中常见的稳定性问题，通常发生在 Redis 缓存和数据库之间。
 
 ::: details 详情
@@ -2459,7 +2556,7 @@ await pool.end();
 - 雪崩：大量 key 同时失效。
 :::
 
-## 41、Node.js 服务为什么要使用消息队列
+## 42、Node.js 服务为什么要使用消息队列
 消息队列常用于异步处理、削峰填谷、系统解耦和失败重试。Node.js 服务中常见的队列方案包括 RabbitMQ、Kafka、Redis Stream、BullMQ 等。
 
 ::: details 详情
@@ -2506,7 +2603,7 @@ orderId + eventType
 - 队列积压本质上说明生产速度超过消费能力，需要扩容、限流或降级。
 :::
 
-## 42、Node.js 服务如何实现 Redis 分布式锁
+## 43、Node.js 服务如何实现 Redis 分布式锁
 Redis 分布式锁常用于多实例服务中控制同一时刻只有一个实例执行某段逻辑，例如定时任务、库存扣减、缓存回源等。
 
 ::: details 详情
@@ -2558,161 +2655,7 @@ end
 - 加锁、执行、解锁都要有日志和监控，方便排查死锁和竞争。
 :::
 
-## 43、Node.js 事件循环有哪些阶段
-Node.js 事件循环用于协调定时器、IO 回调、异步任务和微任务执行。理解事件循环有助于分析异步代码顺序和性能问题。
-
-::: details 详情
-### 主要阶段
-
-Node.js 事件循环主要包括：
-
-- timers：执行 `setTimeout`、`setInterval` 到期回调。
-- pending callbacks：执行部分系统操作延迟到下一轮的回调。
-- idle、prepare：Node 内部使用。
-- poll：处理新的 IO 事件。
-- check：执行 `setImmediate` 回调。
-- close callbacks：执行关闭事件回调。
-
-### 微任务
-
-微任务通常包括：
-
-- `process.nextTick`
-- Promise microtask
-- `queueMicrotask`
-
-在 Node.js 中，`process.nextTick` 的优先级通常高于 Promise 微任务。
-
-### setTimeout 和 setImmediate
-
-`setTimeout(fn, 0)` 和 `setImmediate(fn)` 的执行顺序不总是固定，取决于它们被调用的位置。
-
-如果在 IO 回调中调用，`setImmediate` 通常会先执行。
-
-### 面试重点
-
-常被问到：
-
-- 宏任务和微任务的区别。
-- `process.nextTick` 和 Promise 的执行顺序。
-- `setTimeout` 和 `setImmediate` 的区别。
-- CPU 密集任务为什么会阻塞事件循环。
-
-### 注意事项
-
-- 不要在主线程执行长时间 CPU 任务。
-- 大量 `process.nextTick` 可能饿死事件循环。
-- 排查延迟时可以关注 event loop delay。
-- Node 版本差异可能影响部分细节，回答时要说明上下文。
-:::
-
-## 44、Node.js 中 cluster 有什么作用
-`cluster` 模块用于创建多个 Node.js 工作进程，让应用更好地利用多核 CPU。它适合提升多进程并发处理能力，但不能解决单个请求的 CPU 阻塞问题。
-
-::: details 详情
-### 为什么需要 cluster
-
-Node.js 单个进程通常只运行在一个主线程上。
-
-在多核机器上，如果只启动一个进程，无法充分利用所有 CPU 核心。
-
-`cluster` 可以让主进程 fork 多个 worker 进程，由多个进程共同处理请求。
-
-### 基本结构
-
-```js
-const cluster = require("cluster");
-const http = require("http");
-const os = require("os");
-
-if (cluster.isPrimary) {
-  for (let i = 0; i < os.cpus().length; i++) {
-    cluster.fork();
-  }
-} else {
-  http.createServer((req, res) => {
-    res.end("ok");
-  }).listen(3000);
-}
-```
-
-### 进程管理
-
-生产环境还需要考虑：
-
-- worker 异常退出后自动拉起。
-- 优雅关闭。
-- 日志聚合。
-- 进程间通信。
-- 滚动重启。
-
-很多项目会使用 PM2、容器编排或 Kubernetes 管理多进程和实例。
-
-### 注意事项
-
-- worker 之间内存不共享，不能直接共享本地变量状态。
-- 会话状态应放到 Redis、数据库或外部存储。
-- CPU 密集任务仍可能阻塞当前 worker。
-- 多进程会放大数据库连接数、缓存连接数和定时任务重复执行问题。
-:::
-
-## 45、Node.js 服务内存泄漏如何排查
-Node.js 内存泄漏通常表现为进程内存持续上涨、GC 后无法回落，最终触发 OOM 或响应变慢。排查重点是找到被长期引用且不再需要的对象。
-
-::: details 详情
-### 常见原因
-
-- 全局 Map 或数组无限增长。
-- 缓存没有容量和过期策略。
-- 定时器没有清理。
-- 事件监听重复注册。
-- 闭包引用大对象。
-- 请求上下文被长期保存。
-- Stream 或连接没有正确关闭。
-
-### 观察指标
-
-可以关注：
-
-- RSS。
-- heapUsed。
-- heapTotal。
-- external memory。
-- GC 次数和耗时。
-- event loop delay。
-
-如果 heapUsed 持续增长，通常更需要关注 JavaScript 堆对象。
-
-### 排查工具
-
-常见工具包括：
-
-- Chrome DevTools inspect。
-- heap snapshot。
-- `process.memoryUsage()`。
-- clinic.js。
-- heapdump。
-- APM 监控。
-
-可以在稳定复现路径下抓多次 heap snapshot，对比哪些对象数量持续增加。
-
-### 处理思路
-
-- 给缓存设置最大容量和过期时间。
-- 组件或请求结束时清理监听器、定时器和连接。
-- 避免把请求对象、响应对象长期保存。
-- 对大对象及时释放引用。
-- 对高风险代码增加压测和监控。
-
-### 注意事项
-
-- 内存上涨不一定都是泄漏，可能是正常缓存或 V8 堆扩容。
-- 排查要看 GC 后是否能回落。
-- 生产抓快照可能影响性能，要谨慎操作。
-- 修复后要用压测或长时间运行验证趋势。
-:::
-
-## 46、Node.js 如何处理大文件上传
+## 44、Node.js 如何处理大文件上传
 Node.js 处理大文件上传时要避免一次性把文件读入内存，应该使用流式处理、大小限制、类型校验和临时文件管理。
 
 ::: details 详情
@@ -2764,54 +2707,233 @@ Node.js 更适合使用 Stream 边读边写。
 - 上传接口要设置超时、限流和并发控制。
 :::
 
-## 47、Node.js 服务如何实现 JWT 鉴权
-JWT 鉴权通常用于无状态接口认证。服务端在登录成功后签发 Token，客户端后续请求携带 Token，服务端验证签名和声明后识别用户身份。
+## 45、CommonJS 与 ESM 有什么区别
+CommonJS 和 ESM 是 Node.js 的两套模块规范，一句话概括：CommonJS 是运行时拷贝一份值，ESM 是编译时建立引用。
 
 ::: details 详情
-### 基本流程
+### 核心区别
 
-常见流程：
+| 对比项 | CommonJS | ESM |
+| --- | --- | --- |
+| 语法 | `require` / `module.exports` | `import` / `export` |
+| 加载时机 | 运行时，用到才加载 | 编译时确定，`import` 自动提升 |
+| 导出的是 | 值的拷贝 | 值的引用（只读） |
+| 顶层 `this` | `module.exports` | `undefined` |
+| 顶层 `await` | 不支持 | 支持 |
 
-1. 用户登录，服务端校验账号密码。
-2. 服务端签发 JWT。
-3. 客户端把 JWT 放在请求头中。
-4. 服务端中间件验证 JWT。
-5. 验证通过后把用户信息挂到请求上下文。
+### 导出拷贝 vs 引用（最容易考）
 
-请求头示例：
+```js
+// CommonJS：拷贝，原文件改了这边也不变
+// a.js
+let count = 0;
+setTimeout(() => count++, 100);
+module.exports = { count };
 
-```http
-Authorization: Bearer <token>
+// b.js
+const { count } = require("./a");
+setTimeout(() => console.log(count), 200); // 0
 ```
 
-### Token 内容
+```js
+// ESM：引用，实时取值
+// a.mjs
+export let count = 0;
+setTimeout(() => count++, 100);
 
-JWT 通常包含：
+// b.mjs
+import { count } from "./a.mjs";
+setTimeout(() => console.log(count), 200); // 1
+```
 
-- `sub`：用户标识。
-- `exp`：过期时间。
-- `iat`：签发时间。
-- `aud`：目标受众。
-- `iss`：签发方。
-- 角色或权限信息。
+### 怎么区分一个文件是哪种规范
 
-不要把密码、手机号、身份证号等敏感信息放入 JWT。
+- 后缀 `.cjs` 是 CommonJS，`.mjs` 是 ESM。
+- `.js` 默认是 CommonJS，除非 `package.json` 里写了 `"type": "module"`。
+- 两者可以共存，ESM 里可以用 `import` 加载 CommonJS，反过来要用 `import()` 动态导入。
 
-### 中间件职责
-
-鉴权中间件通常负责：
-
-- 提取 Token。
-- 校验签名。
-- 校验过期时间。
-- 校验签发方和受众。
-- 查询用户是否仍有效。
-- 注入用户上下文。
-
-### 注意事项
-
-- JWT 一旦签发，在过期前默认难以主动失效。
-- 高安全场景可以配合黑名单、短过期时间和 Refresh Token。
-- 密钥要定期轮换，并妥善存储。
-- 权限变更后要考虑旧 Token 的权限滞后问题。
+### 顺带一个冷知识
+ESM 顶层代码跑在微任务里，所以同一个文件 `.cjs` 输出 `nextTick → promise`，`.mjs` 输出 `promise → nextTick`。
 :::
+
+## 46、Node.js 是单线程的，为什么能高并发
+跑 JS 的线程确实只有一个，但耗时的 I/O 不是它干的，它只负责“派活”和“收结果”。
+
+::: details 详情
+### 谁在干活
+
+- 主线程：只执行 JavaScript 和回调，从不等 I/O。
+- libuv：事件循环的调度中心，决定下一个执行谁。
+- 线程池（默认 4 个）：处理文件读写、DNS 这类没法真正异步的操作。
+- 操作系统内核：网络 I/O 由 epoll/kqueue 完成，不占 Node 的线程。
+
+### 一次 fs.readFile 的过程
+
+1. 主线程把任务丢给线程池，立刻继续往下执行。
+2. 线程池读完，把回调放进队列。
+3. 主线程空了，取出回调执行。
+
+因为主线程从不等待，一个线程就能同时“照看”成千上万个请求。
+
+### 什么会把它卡住
+
+CPU 密集操作（大循环、大 `JSON.parse`、图片处理）会霸占主线程，后面的请求全部排队，要丢给 `worker_threads` 或子进程（见后面的题）。
+
+### 适用场景
+
+I/O 密集型（接口、网关、SSR、实时推送）非常合适；CPU 密集型（加解密、压缩、图像）不合适。
+
+一句话：单线程只是“跑 JS 的只有一个”，干活的远不止它。
+:::
+
+## 47、Node.js 和浏览器的事件循环有什么区别
+浏览器只有“宏任务 → 微任务”两层循环，Node.js 把宏任务拆成了 6 个阶段，并且微任务什么时候清空在 Node 11 前后有过一次大改。
+
+::: details 详情
+### 核心区别
+
+| 对比项 | 浏览器 | Node.js |
+| --- | --- | --- |
+| 宏任务 | 一个队列，按先后执行 | 分 6 个阶段，按阶段顺序执行 |
+| 微任务清空时机 | 每个宏任务执行完立刻清空 | Node 11+ 同浏览器；11 之前攒到阶段末才清 |
+| 额外的微任务 | 无 | `process.nextTick`，优先级高于 Promise |
+| 渲染 | 微任务清空后可能渲染 | 无渲染 |
+
+### 一个能看出差异的例子
+
+```js
+setTimeout(() => {
+  console.log("timer1");
+  Promise.resolve().then(() => console.log("promise1"));
+});
+setTimeout(() => console.log("timer2"));
+```
+
+- Node 11 之前：`timer1 → timer2 → promise1`（timers 阶段全部跑完才清微任务）
+- Node 11 之后和浏览器：`timer1 → promise1 → timer2`（每个回调后立刻清）
+
+### Node 的 6 个阶段
+
+timers → pending callbacks → idle/prepare → poll → check → close callbacks，详见“说说对事件循环机制的理解”那一题。
+
+一句话：浏览器是“一个宏任务队列 + 微任务”，Node 是“六个阶段 + 微任务 + nextTick”，11 之后两者的微任务时机已经对齐。
+:::
+
+## 48、说说 V8 的垃圾回收机制
+V8 把堆内存分成新生代和老生代两块，新对象先在新生代里频繁“复制式”回收，熬下来的晋升到老生代用“标记清除”慢回收，整体开销最小。
+
+::: details 详情
+### 为什么要分代
+
+大多数对象活得很短（函数里的临时变量），少数对象活得很久（全局缓存）。分开处理：短的用快的算法，长的用省内存的算法。
+
+### 新生代：Scavenge 算法
+
+- 空间分成 From 和 To 两半，新对象先放在 From。
+- 回收时把 From 里还活着的对象复制到 To，然后两者互换角色。
+- 复制一次就完成回收和整理，速度快，但空间只用一半。
+- 一个对象经历两次回收还活着，就晋升到老生代。
+
+### 老生代：Mark-Sweep / Mark-Compact
+
+- 标记：从根对象（全局变量、当前调用栈）出发，能到达的对象标记为存活。
+- 清除：没被标记的直接清掉。
+- 整理：碎片太多时把存活对象挪到一起（Mark-Compact），避免大对象放不下。
+
+### 什么时候触发 GC
+
+新生代空间满了触发 Scavenge；老生代达到阈值触发 Mark-Sweep。GC 期间主线程会暂停，所以频繁 GC 会让接口变卡，这也是要控制堆大小的原因。
+
+### 和内存泄漏的关系
+
+回收不掉的是“还被引用但其实不再需要”的对象，比如没清理的定时器、全局 Map、闭包里的大对象。排查方法见“服务如何排查内存泄漏”那一题。
+:::
+
+## 49、Node.js 的 http 模块是如何处理一个请求的
+`http.createServer` 返回的对象本质是一个 EventEmitter，每来一个请求就触发 `request` 事件，回调里拿到 `req`（可读流）和 `res`（可写流），剩下的路由、解析、响应都要你自己写。
+
+::: details 详情
+### 最小示例
+
+```js
+const http = require("http");
+
+const server = http.createServer((req, res) => {
+  // req 是可读流：method、url、headers
+  // res 是可写流：writeHead、end
+  if (req.url === "/api" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+  } else {
+    res.writeHead(404);
+    res.end("Not Found");
+  }
+});
+
+server.listen(3000);
+```
+
+### 一个请求的完整过程
+
+1. TCP 连接建立，Node 底层解析 HTTP 报文。
+2. 解析完请求头后触发 `request` 事件，回调开始执行。
+3. 请求体通过 `req` 的 `data` / `end` 事件分块到达，需要自己拼接。
+4. 调用 `res.end()` 响应结束，根据 keep-alive 决定连接是否复用。
+
+### 读取请求体
+
+```js
+let body = "";
+req.on("data", chunk => (body += chunk));
+req.on("end", () => {
+  console.log(JSON.parse(body));
+});
+```
+
+### 框架帮你做了什么
+
+Express、Koa 本质都是在原生 http 之上封装了：路由匹配、body 解析、cookie/session、中间件、统一错误处理。
+
+一句话：原生 http 只给你“来了一个请求”的事件和一对读写流，其他全靠框架或自己写。
+:::
+
+## 50、Node.js 中 CPU 密集型任务如何处理
+主线程一旦被 CPU 任务占住，所有请求都会排队。解法是把重计算挪出去，有三个常用方案：`worker_threads`、`child_process`、`cluster`。
+
+::: details 详情
+### 三个方案对比
+
+| 方案 | 是什么 | 适合场景 | 特点 |
+| --- | --- | --- | --- |
+| `worker_threads` | 同一进程内的多线程 | 图片处理、压缩、大 JSON 解析 | 开销小，可用 `SharedArrayBuffer` 共享内存，首选 |
+| `child_process` | 另起一个独立进程 | 跑外部命令、需要隔离的不稳定任务 | 隔离强，但进程开销大，通信用 IPC |
+| `cluster` | 主进程 fork 多个 worker 分担请求 | 多核扩容、提升整体吞吐 | 不解决单个请求被阻塞的问题 |
+
+### worker_threads 示例
+
+```js
+// main.js
+const { Worker } = require("worker_threads");
+
+const worker = new Worker("./worker.js", { workerData: 40 });
+worker.on("message", result => console.log(result));
+```
+
+```js
+// worker.js
+const { parentPort, workerData } = require("worker_threads");
+
+const result = fibonacci(workerData); // 重计算
+parentPort.postMessage(result);
+```
+
+### 怎么选
+
+- 纯计算、要传大对象 → `worker_threads`。
+- 要执行系统命令或跑独立脚本 → `child_process`。
+- 整体吞吐不够、机器多核没用满 → `cluster`。
+- 三者可以叠加：`cluster` 多进程，每个进程里再用 worker。
+
+一句话：I/O 密集靠事件循环天然支持，CPU 密集必须另开线程或进程。
+:::
+
