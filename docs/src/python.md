@@ -17,7 +17,7 @@ nums.append(4)
 point = (10, 20)
 ```
 
-`list` 可以增删改元素，`tuple` 创建后不能修改元素数量和位置。
+`list` 可以增删改元素，`tuple` 创建后不能增删或替换元素。
 
 ### 使用场景
 
@@ -39,7 +39,6 @@ location = ("成都", 30.67, 104.06)
 
 - `tuple` 不可变指的是容器结构不可变，不代表内部引用对象一定不可变。
 - 如果 `tuple` 中包含 `list`，这个内部 `list` 仍然可以被修改。
-- 面试中要同时说明“可变性、语义、可哈希、使用场景”。
 :::
 
 ## 2、Python 中浅拷贝和深拷贝有什么区别
@@ -146,9 +145,9 @@ def add_item(item, result=None):
 
 ### 注意事项
 
-- 不可变对象如 `None`、`str`、`int`、`tuple` 通常没这个问题。
+- 不可变对象如 `None`、`str`、`int` 通常没这个问题。
+- 如果 `tuple` 中嵌套了可变对象，同样会共享内部对象，需要留意。
 - 有时可以故意利用这个特性做缓存，但业务代码中不建议这样写。
-- 面试中要说清“定义时计算一次”和“共享同一个可变对象”。
 :::
 
 ## 4、Python 中迭代器和生成器有什么区别
@@ -207,7 +206,6 @@ def counter(max_value):
 
 - 生成器通常只能顺序消费一次。
 - 消费完后再次遍历不会重新产生数据，需要重新创建生成器。
-- 面试中可以从“迭代协议、yield、惰性求值、内存优势”几个角度回答。
 :::
 
 ## 5、Python 装饰器是什么，如何实现
@@ -311,9 +309,13 @@ def cpu_task():
         total += i
 
 threads = [threading.Thread(target=cpu_task) for _ in range(4)]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
 ```
 
-这种场景可能无法随着线程数增加明显变快。
+这种场景下，增加线程数通常不会让总耗时明显下降，甚至可能因为切换开销而变慢。
 
 ### I/O 密集型任务
 
@@ -328,14 +330,14 @@ threads = [threading.Thread(target=cpu_task) for _ in range(4)]
 - 使用 `multiprocessing` 多进程。
 - 使用 C 扩展或 NumPy 等释放 GIL 的库。
 - 把 CPU 任务交给任务队列或独立服务。
-- 使用适合并行计算的运行时或语言。
+- 对性能要求很高时，改用 Rust、Go 等语言实现计算密集型模块。
 
 ### 注意事项
 
 - GIL 不等于 Python 线程没有用。
 - GIL 主要影响 CPU 密集型多线程并行。
 - 多进程可以利用多核，但进程间通信成本更高。
-- 面试中要区分 CPython、线程并发、CPU 并行和 I/O 并发。
+- 线程并发、CPU 并行和 I/O 并发是三个不同概念，不要混为一谈。
 :::
 
 ## 7、Python 中 is 和 == 有什么区别
@@ -370,10 +372,14 @@ if value is None:
 ```python
 a = 1
 b = 1
-print(a is b)  # 可能是 True
+print(a is b)  # CPython 中一定是 True
+
+s1 = "hello"
+s2 = "hello"
+print(s1 is s2)  # CPython 中通常是 True
 ```
 
-CPython 会缓存小整数和部分字符串，因此某些情况下 `is` 看起来也能比较值，但不要依赖这个行为。
+CPython 会缓存 -5 到 256 之间的小整数，并对符合规则的字符串字面量做驻留优化。因此 `is` 有时看起来能比较值，但这是解释器实现细节，不要依赖它判断值相等。
 
 ### 自定义对象
 
@@ -648,6 +654,7 @@ user.update({"age": 20})
 - CPU 密集优先考虑多进程。
 - I/O 密集可以考虑多线程或协程。
 - 协程不是自动并行，它仍然运行在线程中。
+- 协程中不要直接调用长时间阻塞的同步函数，否则整个事件循环都会被卡住。
 - 选择并发模型要结合任务类型、依赖库和部署环境。
 :::
 
@@ -701,7 +708,7 @@ async def main():
     result2 = await task2
 ```
 
-这样多个 I/O 任务可以并发等待。
+这样多个 I/O 操作可以同时进行，不必逐个等待结果。
 
 ### gather
 
@@ -755,7 +762,7 @@ class User:
     tags: list[str]
 ```
 
-如果字段是可变对象，不要直接使用 `[]` 作为默认值，应使用 `field(default_factory=...)`：
+如果字段是可变对象，直接写 `[]` 作为默认值会在类定义时抛出 `ValueError: mutable default ... is not allowed`，应使用 `field(default_factory=...)`：
 
 ```python
 from dataclasses import dataclass, field
@@ -781,7 +788,7 @@ class Point:
 
 ### 适合场景
 
-- DTO。
+- DTO（Data Transfer Object，数据传输对象）。
 - 配置对象。
 - 简单值对象。
 - 函数返回结构化数据。
@@ -1248,7 +1255,7 @@ python -m cProfile app.py
 - 不要过早优化，先确认瓶颈。
 - 优化后要用数据验证效果。
 - 可读性和性能要平衡。
-- 线上性能问题要结合真实流量、数据规模和环境分析。
+- 分析线上性能问题时，先看真实流量和数据规模，再复现到接近生产的环境里验证。
 :::
 
 ## 21、Python 中列表推导式和生成器表达式有什么区别
@@ -1366,8 +1373,8 @@ class Singleton:
 ### 注意事项
 
 - 普通业务类通常只需要写 `__init__`。
-- 如果 `__new__` 不返回当前类实例，`__init__` 可能不会按预期执行。
-- 面试中要说清“创建对象”和“初始化对象”的区别。
+- 如果 `__new__` 不返回当前类的实例，`__init__` 完全不会被调用。
+- `__new__` 负责创建对象，`__init__` 负责初始化已经创建好的对象。
 :::
 
 ## 23、Python 中 MRO 是什么
@@ -1435,7 +1442,7 @@ class B(A):
 
 - 多继承容易增加理解成本，应谨慎使用。
 - 使用 `super()` 时，各类方法签名最好保持兼容。
-- 面试中重点说明 MRO 查找顺序、C3 线性化和 `super()` 的关系。
+- MRO 由 C3 线性化算法计算，`super()` 会沿着这条 MRO 链查找下一个类的方法。
 :::
 
 ## 24、Python 中 __slots__ 有什么作用
@@ -1680,7 +1687,7 @@ def config():
 
 - fixture 不要做过多隐式逻辑，否则测试可读性会下降。
 - 作用域越大，越要注意测试之间的状态污染。
-- 需要清理的资源优先使用 `yield fixture`。
+- 需要清理的资源优先使用带 `yield` 的 fixture。
 :::
 
 ## 28、Flask 和 FastAPI 有什么区别
@@ -1923,7 +1930,7 @@ send_email.delay("tom@example.com")
 - 异步任务。
 - 定时任务。
 - 失败重试。
-- 任务队列分组。
+- 任务按队列分组，不同队列可以配置不同的 Worker。
 - 并发 Worker。
 - 任务结果查询。
 
@@ -1966,6 +1973,34 @@ class User(BaseModel):
 ```
 
 字段不符合规则时会抛出校验错误。
+
+### v2 常用方法
+
+```python
+user = User.model_validate({"id": 1, "name": "Tom"})
+data = user.model_dump()
+json_text = user.model_dump_json()
+```
+
+v2 中很多方法统一改为 `model_` 前缀，例如 v1 的 `parse_obj`、`dict`、`json` 分别对应 `model_validate`、`model_dump`、`model_dump_json`。
+
+### 自定义校验
+
+```python
+from pydantic import BaseModel, field_validator
+
+class User(BaseModel):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("name cannot be empty")
+        return value
+```
+
+v2 用 `field_validator` 替代 v1 的 `validator`。
 
 ### 常见场景
 
@@ -2238,7 +2273,7 @@ class Settings:
 - 敏感信息不要提交到代码仓库。
 - 给配置提供明确默认值和校验。
 - 启动时检查必需配置是否存在。
-- 不同环境使用不同配置来源。
+- 开发、测试、生产环境分别使用对应的配置文件或配置中心命名空间。
 - 配置变更要可追踪。
 
 ### 注意事项
@@ -2470,7 +2505,7 @@ Monkey patch 很灵活，但也有明显风险：
 - 业务代码中应谨慎使用 monkey patch。
 - 测试中使用要控制作用范围并自动恢复。
 - 如果是长期需求，优先通过继承、组合、配置或明确扩展点实现。
-- 面试中可以强调它体现了 Python 的动态特性，但不是常规设计手段。
+- 它体现了 Python 的动态特性，但不应作为常规设计手段。
 :::
 
 ## 41、Python 中 collections 模块常用工具有哪些
@@ -2658,7 +2693,7 @@ async def main():
 asyncio.run(main())
 ```
 
-`task.cancel()` 发出取消请求，`await task` 时可以捕获取消结果。
+`task.cancel()` 发出取消请求，`await task` 时可以捕获 `CancelledError` 异常。
 
 ### 为什么要重新抛出
 
@@ -2735,7 +2770,7 @@ shutdown(FileResource())
 
 - 定义接口能力。
 - 降低继承耦合。
-- 给第三方对象补充抽象约束。
+- 给没有继承关系的第三方类约定必须实现的方法。
 - 编写更灵活的函数参数类型。
 - 测试中替换 mock 对象。
 
@@ -2767,70 +2802,7 @@ class SupportsClose(Protocol):
 - 对公共接口、插件系统、适配器模式很有帮助。
 :::
 
-## 45、Pydantic v2 常用于解决什么问题
-Pydantic 常用于 Python 项目的数据校验、类型转换和序列化，FastAPI 中的请求体、响应模型和配置模型也大量依赖它。
-
-::: details 详情
-### 基本用法
-
-```python
-from pydantic import BaseModel, Field
-
-class User(BaseModel):
-    id: int
-    name: str = Field(min_length=1)
-    age: int | None = None
-
-user = User(id="1", name="Tom")
-print(user.id)  # 1
-```
-
-Pydantic 会根据类型标注进行校验和转换。
-
-### 常见能力
-
-- 校验输入数据。
-- 自动类型转换。
-- 设置默认值。
-- 定义字段约束。
-- 导出 dict 或 JSON。
-- 生成 JSON Schema。
-
-### v2 常见方法
-
-```python
-user = User.model_validate({"id": 1, "name": "Tom"})
-data = user.model_dump()
-json_text = user.model_dump_json()
-```
-
-相比 v1，v2 中很多方法名改为 `model_` 前缀。
-
-### 自定义校验
-
-```python
-from pydantic import field_validator
-
-class User(BaseModel):
-    name: str
-
-    @field_validator("name")
-    @classmethod
-    def check_name(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("name cannot be empty")
-        return value
-```
-
-### 注意事项
-
-- Pydantic 适合校验边界数据，不要把复杂业务逻辑都塞进模型。
-- 类型转换虽然方便，但关键字段要避免过度宽松。
-- v1 迁移到 v2 时要注意方法名和 validator 写法变化。
-- 大量数据校验时要关注性能和模型嵌套复杂度。
-:::
-
-## 46、FastAPI 中 Depends 有什么作用
+## 45、FastAPI 中 Depends 有什么作用
 `Depends` 是 FastAPI 的依赖注入机制，用于把公共逻辑抽出来复用，例如获取数据库连接、校验登录态、读取分页参数、注入配置等。
 
 ::: details 详情
@@ -2893,10 +2865,10 @@ def get_current_user(db = Depends(get_db)):
 - 依赖函数不要做过重的初始化，避免每次请求重复开销。
 - 数据库连接、文件句柄等资源要正确释放。
 - 鉴权逻辑可以放在依赖中，但最终权限仍要和业务规则结合。
-- 测试时可以使用 dependency override 替换依赖。
+- 测试时可以用依赖覆盖（dependency override）替换耗时的外部依赖。
 :::
 
-## 47、SQLAlchemy Session 应该如何管理
+## 46、SQLAlchemy Session 应该如何管理
 SQLAlchemy 的 `Session` 表示一次数据库工作单元，负责对象状态跟踪、事务提交、回滚和连接使用。它不应该作为全局共享对象长期复用。
 
 ::: details 详情
@@ -2954,10 +2926,10 @@ def get_db():
 - 查询后长时间不关闭 session 会占用连接池资源。
 - 异常路径必须 rollback，否则事务状态可能异常。
 - 后台任务和异步任务要创建自己的 session。
-- SQLAlchemy 2.x 推荐使用更明确的 session 生命周期管理方式。
+- SQLAlchemy 2.x 推荐显式使用 `Session()` 或 `sessionmaker()` 工厂创建会话，并配合 `with Session.begin()` 明确事务边界。
 :::
 
-## 48、Python 描述符是什么
+## 47、Python 描述符是什么
 描述符是实现了 `__get__`、`__set__` 或 `__delete__` 方法的对象，用于自定义属性访问行为。Python 的 `property`、方法绑定和 ORM 字段都和描述符机制有关。
 
 ::: details 详情
@@ -3022,7 +2994,7 @@ class Product:
 - 要注意实例属性、类属性和描述符之间的查找优先级。
 :::
 
-## 49、Python 元类是什么
+## 48、Python 元类是什么
 元类是创建类的类。普通对象由类创建，而类本身由元类创建。Python 默认元类是 `type`。
 
 ::: details 详情
@@ -3079,61 +3051,10 @@ class Demo(metaclass=UpperAttrMeta):
 
 - 元类会增加代码复杂度，能用普通类、继承、装饰器解决就不要用元类。
 - 多个基类使用不同元类时可能出现元类冲突。
-- 面试中重点是理解“类由元类创建”，不一定要手写复杂元类。
+- 实际开发中重点是理解“类由元类创建”，很少需要手写复杂元类。
 :::
 
-## 50、Python 协程和线程有什么区别
-线程由操作系统调度，协程通常由事件循环在用户态调度。线程适合阻塞 IO 或需要并发执行的任务，协程适合大量高并发 IO 任务。
-
-::: details 详情
-### 线程
-
-线程是操作系统级别的执行单元。
-
-特点：
-
-- 由操作系统调度。
-- 可以并发处理多个阻塞任务。
-- 上下文切换成本相对更高。
-- 需要注意锁和共享数据竞争。
-
-在 CPython 中，GIL 会限制多个线程同时执行 Python 字节码，因此 CPU 密集任务不适合靠多线程提速。
-
-### 协程
-
-协程通常运行在一个线程内，由事件循环调度。
-
-特点：
-
-- 切换成本低。
-- 适合大量网络 IO。
-- 遇到 `await` 主动让出执行权。
-- 代码需要使用异步库配合。
-
-示例：
-
-```python
-async def fetch():
-    await client.get("https://example.com")
-```
-
-### 如何选择
-
-- CPU 密集：优先多进程、C 扩展或任务队列。
-- 少量阻塞 IO：线程可以简单解决。
-- 大量网络 IO：协程更适合。
-- 已有同步库：线程改造成本更低。
-- 全链路异步库可用：协程更有优势。
-
-### 注意事项
-
-- 协程中不能直接调用长时间阻塞的同步函数。
-- 多线程要注意锁、死锁和共享状态。
-- 异步代码并不会自动更快，瓶颈仍可能在数据库或外部服务。
-- Web 框架中要区分同步视图、异步视图和底层服务器模型。
-:::
-
-## 51、Django ORM 中 select_related 和 prefetch_related 有什么区别
+## 49、Django ORM 中 select_related 和 prefetch_related 有什么区别
 `select_related` 和 `prefetch_related` 都用于优化关联查询，减少 N+1 查询问题，但适用的关联关系和实现方式不同。
 
 ::: details 详情
@@ -3195,7 +3116,7 @@ authors = Author.objects.prefetch_related("posts")
 - 优化前后可以通过 Django Debug Toolbar 或 SQL 日志确认查询次数。
 :::
 
-## 52、Python 项目如何管理依赖
+## 50、Python 项目如何管理依赖
 Python 项目依赖管理要解决依赖声明、版本锁定、虚拟环境隔离和部署可复现问题。常见工具包括 pip、venv、pip-tools、Poetry 和 uv。
 
 ::: details 详情
@@ -3242,6 +3163,897 @@ python -m venv .venv
 
 - 不要把虚拟环境目录提交到仓库。
 - 依赖升级要配合测试和回滚方案。
-- 私有包要配置可信源和权限。
+- 私有包要在 `pyproject.toml` 中配置私有源地址，并通过 token 或账号密码配置安装权限。
 - CI 和生产环境要使用同一套锁定依赖安装流程。
+:::
+
+## 51、Python 函数参数是怎么传递的
+Python 既不是纯粹的“按值传递”，也不是传统意义上的“按引用传递”，而是把对象的引用赋值给形参。函数内重新绑定形参不会影响外部变量，但修改可变对象会影响外部对象。
+
+::: details 详情
+### 重新绑定不影响外部变量
+
+```python
+def rebind(x):
+    x = [2, 3]
+    print("函数内", x)
+
+a = [1]
+rebind(a)
+print("函数外", a)  # [1]
+```
+
+`x = [2, 3]` 只是让形参指向新对象，不会改变 `a` 指向的对象。
+
+### 修改可变对象会影响外部变量
+
+```python
+def mutate(x):
+    x.append(2)
+
+a = [1]
+mutate(a)
+print(a)  # [1, 2]
+```
+
+`x` 和 `a` 指向同一个列表对象，`append` 修改的是这个对象本身。
+
+### 不可变对象的表现
+
+```python
+def add_one(x):
+    x += 1
+    return x
+
+n = 1
+print(add_one(n))  # 2
+print(n)           # 1
+```
+
+`int` 不可变，`x += 1` 实际上创建了新对象再绑定给 `x`。
+
+### 用 id 观察
+
+```python
+def demo(x):
+    print(id(x))
+    x = []
+    print(id(x))
+
+a = [1]
+print(id(a))
+demo(a)
+```
+
+进入函数时 `id(x)` 和 `id(a)` 相同，重新赋值后不同。
+
+### 注意事项
+
+- 判断是否会互相影响，关键看“重新绑定变量”还是“修改对象本身”。
+- 不想让函数修改外部列表时，传入 `list(a)`、`a.copy()` 或使用 `tuple`。
+- `list +=` 会原地修改，`int +=` 会重新绑定，两者不要混淆。
+- 这个机制也解释了第 3 题中可变默认参数为什么危险。
+:::
+
+## 52、实例方法、类方法和静态方法有什么区别
+三种方法的主要区别在于第一个参数不同：实例方法接收 `self`，类方法接收 `cls`，静态方法不接收隐含参数，调用方式和适用场景也不同。
+
+::: details 详情
+### 实例方法
+
+```python
+class User:
+    def __init__(self, name):
+        self.name = name
+
+    def greet(self):
+        return f"hello {self.name}"
+
+User("Tom").greet()
+```
+
+实例方法可以访问和修改实例属性，是最常见的方法类型。
+
+### 类方法
+
+```python
+class User:
+    def __init__(self, name):
+        self.name = name
+
+    @classmethod
+    def from_dict(cls, data):
+        return cls(data["name"])
+```
+
+类方法第一个参数是 `cls`，常用于工厂方法。子类调用时，`cls` 是实际子类，而不是硬编码的父类。
+
+### 静态方法
+
+```python
+class Math:
+    @staticmethod
+    def add(a, b):
+        return a + b
+
+Math.add(1, 2)
+```
+
+静态方法没有 `self` 或 `cls`，本质上是放在类命名空间里的普通函数，适合与类相关但不需要访问类或实例状态的逻辑。
+
+### 对比
+
+| 方法类型 | 第一个参数 | 能访问实例 | 能访问类 | 常见用途 |
+| --- | --- | --- | --- | --- |
+| 实例方法 | `self` | 是 | 是 | 业务逻辑 |
+| 类方法 | `cls` | 否 | 是 | 工厂方法、类级配置 |
+| 静态方法 | 无 | 否 | 否 | 工具函数 |
+
+### 注意事项
+
+- 需要访问实例状态就用实例方法，不要强行写成静态方法。
+- 工厂方法优先用 `@classmethod`，这样子类继承后仍然返回子类实例。
+- 类方法里不要硬编码类名，使用 `cls` 才能支持继承。
+:::
+
+## 53、Python 中 dict 的底层原理是什么
+CPython 中的 `dict` 基于哈希表实现，通过 key 的哈希值定位存储位置，正常情况下插入、查找和删除的平均时间复杂度是 `O(1)`。
+
+::: details 详情
+### 基本过程
+
+插入键值对时大致经历：
+
+1. 调用 `hash(key)` 得到哈希值。
+2. 根据哈希值计算表中位置。
+3. 如果该位置已有不同的 key，则按冲突解决策略继续探测。
+4. 找到空位或相同 key 后写入。
+
+查找时重复类似的探测过程，比较 key 的哈希值和相等性。
+
+### 为什么 key 必须可哈希
+
+可哈希对象需要满足：
+
+- 实现 `__hash__`，且哈希值在对象生命周期内不变。
+- 实现 `__eq__`，用于判断两个 key 是否相等。
+- 相等的对象哈希值必须相同。
+
+`list`、`dict`、`set` 是可变对象，不能作为 key；`str`、`int`、`tuple` 通常可以。
+
+```python
+d = {[1, 2]: "value"}  # TypeError: unhashable type: 'list'
+```
+
+自定义类如果定义了 `__eq__` 但没有定义 `__hash__`，会变成不可哈希。
+
+### 扩容和复杂度
+
+- 哈希表容量不足时会扩容并重新安置元素。
+- 冲突少时操作接近 `O(1)`。
+- 大量哈希冲突时可能退化到 `O(n)`。
+
+### 有序性
+
+从 Python 3.7 开始，语言规范保证 `dict` 保持插入顺序。这个顺序和底层哈希表是两套机制，迭代顺序由额外的有序结构维护。
+
+### 注意事项
+
+- 不要把“dict 有序”理解成“按 key 排序”，它保持的是插入顺序。
+- 自定义对象作为 key 时，要确保参与哈希和相等的字段不会被修改。
+- 哈希随机化会让不同进程的哈希结果不同，不要在业务中依赖具体哈希值。
+:::
+
+## 54、Python 中 list 的底层实现是什么
+CPython 的 `list` 是基于动态数组实现的，元素在内存中连续存放，因此按下标访问很快，但在中间插入或删除元素需要移动后续元素。
+
+::: details 详情
+### 常见操作复杂度
+
+| 操作 | 复杂度 | 原因 |
+| --- | --- | --- |
+| `nums[i]` | `O(1)` | 连续内存，按下标直接定位 |
+| `nums.append(x)` | 均摊 `O(1)` | 末尾追加，偶尔扩容 |
+| `nums.insert(0, x)` | `O(n)` | 需要整体后移 |
+| `nums.pop()` | `O(1)` | 删除末尾元素 |
+| `nums.pop(0)` | `O(n)` | 需要整体前移 |
+| `x in nums` | `O(n)` | 线性扫描 |
+
+### 扩容
+
+`list` 会预留额外空间，容量不足时一次性申请更大的连续内存，并搬迁原有元素。因为不是每次 `append` 都扩容，所以追加操作的均摊复杂度是 `O(1)`。
+
+### 切片会创建新列表
+
+```python
+a = [1, 2, 3]
+b = a[:]
+b[0] = 99
+
+print(a)  # [1, 2, 3]
+print(b)  # [99, 2, 3]
+```
+
+切片返回新的列表对象，但元素仍然是对同一批对象的引用。
+
+### 和生成器的对比
+
+```python
+import sys
+
+nums = [i for i in range(100000)]
+gen = (i for i in range(100000))
+
+print(sys.getsizeof(nums))
+print(sys.getsizeof(gen))
+```
+
+`list` 保存所有元素，`generator` 只保存执行状态，因此后者更省内存。
+
+### 注意事项
+
+- 频繁在头部插入删除时，考虑 `collections.deque`。
+- 需要快速成员判断时，考虑 `set` 或 `dict`。
+- 大列表初始化后不要反复拼接新列表，优先 `append` 或列表推导式。
+:::
+
+## 55、Python 闭包中的循环变量陷阱是什么
+在循环里创建函数时，闭包捕获的是变量本身，而不是创建函数那一刻的值。循环结束后变量已经变成最后一个值，因此所有函数看到的都是同一个结果。
+
+::: details 详情
+### 问题示例
+
+```python
+funcs = [lambda: i for i in range(3)]
+
+print([f() for f in funcs])  # [2, 2, 2]
+```
+
+三个 lambda 都引用同一个变量 `i`，循环结束时 `i` 等于 2。
+
+### 用默认参数绑定当前值
+
+```python
+funcs = [lambda i=i: i for i in range(3)]
+
+print([f() for f in funcs])  # [0, 1, 2]
+```
+
+定义 lambda 时把当前的 `i` 绑定到默认参数上，每次调用读取的是各自默认值。
+
+### 用工厂函数
+
+```python
+def make_func(i):
+    def inner():
+        return i
+    return inner
+
+funcs = [make_func(i) for i in range(3)]
+print([f() for f in funcs])  # [0, 1, 2]
+```
+
+每次调用 `make_func` 都会创建新的局部变量，闭包捕获的是各自那一份。
+
+### 闭包变量来自哪里
+
+```python
+def outer():
+    count = 0
+
+    def inner():
+        nonlocal count
+        count += 1
+        return count
+
+    return inner
+```
+
+`nonlocal` 用于在内层函数中修改外层非全局变量，修改的同样是变量引用，而不是值拷贝。
+
+### 注意事项
+
+- 循环中创建回调、注册事件处理函数、创建异步任务时都要留意这个问题。
+- `lambda i=i: ...` 虽然简洁，但可读性不如工厂函数时，优先选工厂函数。
+- 闭包会延长外层变量的生命周期，不需要时注意及时释放。
+:::
+
+## 56、Python 中 str 和 bytes 有什么区别
+`str` 表示文本，是 Unicode 字符序列；`bytes` 表示二进制数据，是字节序列。两者之间要通过编码和解码转换，不能直接混用。
+
+::: details 详情
+### 基本转换
+
+```python
+text = "中文"
+data = text.encode("utf-8")
+print(data)  # b'\xe4\xb8\xad\xe6\x96\x87'
+
+print(data.decode("utf-8"))  # 中文
+```
+
+`encode` 把文本转成字节，`decode` 把字节转成文本。
+
+### Unicode 和 UTF-8
+
+- Unicode 是字符集，为每个字符分配一个码点。
+- UTF-8 是一种变长编码方式，把码点转换成字节序列。
+- ASCII 字符占 1 字节，常见中文字符占 3 字节，emoji 通常占 4 字节。
+
+Python 3 的 `str` 直接保存 Unicode 字符，因此：
+
+```python
+print(len("中文"))  # 2
+print(len("😀"))    # 1
+```
+
+### 乱码是怎么产生的
+
+写入时用一种编码，读取时用了另一种编码，就会出现乱码：
+
+```python
+data = "中文".encode("utf-8")
+print(data.decode("gbk"))  # 乱码或报错
+```
+
+处理不确定编码的数据时，可以显式指定错误处理策略：
+
+```python
+data.decode("utf-8", errors="replace")
+```
+
+### 文件读写
+
+```python
+with open("demo.txt", "r", encoding="utf-8") as f:
+    text = f.read()
+```
+
+文本模式返回 `str`，二进制模式 `"rb"` 返回 `bytes`，不要把两种模式混用。
+
+### 注意事项
+
+- 文件、网络请求、数据库驱动读写文本时都要明确编码，优先统一使用 UTF-8。
+- `json.dumps` 默认 `ensure_ascii=True`，中文会转义成 `\u` 形式，需要原样输出时设为 `False`。
+- `bytes` 不能直接和 `str` 拼接，必须先解码或编码。
+- 加密结果、图片内容、压缩数据应作为 `bytes` 处理，不要转成文本。
+:::
+
+## 57、Python 多线程为什么还需要加锁
+GIL 只保证同一时刻一个线程执行 Python 字节码，但不保证业务操作是原子的。像 `count += 1` 这样的语句会被拆成多个字节码步骤，线程切换时仍然可能出现竞态条件。
+
+::: details 详情
+### 竞态示例
+
+```python
+import threading
+
+count = 0
+
+def add():
+    global count
+    for _ in range(100000):
+        count += 1
+
+threads = [threading.Thread(target=add) for _ in range(4)]
+for t in threads:
+    t.start()
+for t in threads:
+    t.join()
+
+print(count)  # 多数情况下小于 400000
+```
+
+`count += 1` 大致包括读取、相加、写回三步，线程可能在任意一步之间被切换。
+
+### 使用 Lock
+
+```python
+lock = threading.Lock()
+count = 0
+
+def add():
+    global count
+    for _ in range(100000):
+        with lock:
+            count += 1
+```
+
+`with lock` 会在进入时加锁、离开时释放锁，即使代码块抛异常也能正确释放。
+
+### Lock 和 RLock
+
+- `Lock`：不可重入，同一线程重复加锁会死锁。
+- `RLock`：可重入，同一线程可以多次加锁，但必须释放相同次数。
+
+一个已经持有 `Lock` 的函数又调用了另一个需要同一把锁的函数时，应使用 `RLock`。
+
+### 线程安全的数据结构
+
+`queue.Queue` 内部已经处理了同步，适合线程之间传递任务：
+
+```python
+from queue import Queue
+
+q = Queue()
+q.put(1)
+print(q.get())
+```
+
+### 注意事项
+
+- 锁的粒度要合适：太大影响并发，太小增加复杂度。
+- 不要在持锁时做慢 I/O 或调用未知外部代码。
+- 多个线程按不同顺序获取多把锁时可能死锁，要固定加锁顺序。
+- GIL 不是业务层面的线程安全保障，共享数据仍然要加锁或使用线程安全结构。
+:::
+
+## 58、Python 中 __str__ 和 __repr__ 有什么区别
+`__str__` 面向普通用户，追求易读；`__repr__` 面向开发者，追求准确和无歧义，理想情况下能还原对象。
+
+::: details 详情
+### 基本示例
+
+```python
+class User:
+    def __init__(self, name):
+        self.name = name
+
+    def __str__(self):
+        return f"User: {self.name}"
+
+    def __repr__(self):
+        return f"User(name={self.name!r})"
+
+user = User("Tom")
+print(user)   # User: Tom
+print(repr(user))  # User(name='Tom')
+```
+
+### 调用场景
+
+- `print(obj)` 和 `str(obj)` 调用 `__str__`。
+- `repr(obj)` 调用 `__repr__`。
+- 容器打印元素时使用元素的 `__repr__`。
+
+```python
+print([user])  # [User(name='Tom')]
+```
+
+### 未定义时的回退
+
+如果只定义了 `__repr__`，`str(obj)` 会回退到 `__repr__`。如果两个都没定义，会显示默认的 `<对象类型 object at 内存地址>`。
+
+### 调试和日志
+
+调试时通常需要看类型和关键字段，因此日志中常用 `!r`：
+
+```python
+logger.info("user=%r", user)
+```
+
+### 注意事项
+
+- `__repr__` 尽量写成 `类名(字段=值)` 的形式，并包含足够定位问题的信息。
+- `__str__` 可以简洁友好，不要承载调试信息。
+- 实现 `__repr__` 时，字符串字段用 `!r` 保留引号，避免歧义。
+- 不要把敏感字段放进 `__repr__`，日志泄露风险很高。
+:::
+
+## 59、WSGI 和 ASGI 有什么区别
+WSGI 是传统的 Python Web 服务器网关接口，面向同步请求；ASGI 是异步接口，支持异步视图、WebSocket 和长连接等场景。
+
+::: details 详情
+### WSGI
+
+WSGI 应用是一个可调用对象：
+
+```python
+def app(environ, start_response):
+    start_response("200 OK", [("Content-Type", "text/plain")])
+    return [b"hello"]
+```
+
+特点：
+
+- 每个请求由一个线程或进程处理。
+- 接口是同步的，不原生支持 WebSocket。
+- Flask 主要基于 WSGI，Django 也长期支持 WSGI。
+
+### ASGI
+
+ASGI 应用是异步可调用对象：
+
+```python
+async def app(scope, receive, send):
+    await send({
+        "type": "http.response.start",
+        "status": 200,
+        "headers": [(b"content-type", b"text/plain")],
+    })
+    await send({
+        "type": "http.response.body",
+        "body": b"hello",
+    })
+```
+
+特点：
+
+- 基于事件循环处理并发。
+- 原生支持 HTTP、WebSocket 和长连接。
+- FastAPI、Starlette 基于 ASGI，Django 也提供 ASGI 支持。
+
+### 部署方式
+
+- WSGI 常见组合：gunicorn + Flask/Django。
+- ASGI 常见组合：uvicorn 或 gunicorn + uvicorn worker + FastAPI/Django。
+- ASGI 服务器可以通过中间件运行 WSGI 应用。
+
+### 注意事项
+
+- ASGI 不等于自动更快，瓶颈仍可能在数据库或外部接口。
+- 在 ASGI 应用中调用阻塞同步代码会拖慢整个事件循环。
+- 框架会处理同步视图的线程切换，但要理解底层模型才能判断阻塞风险。
+- 老项目从 WSGI 迁到 ASGI 时，要先确认依赖库是否支持异步。
+:::
+
+## 60、ABC 抽象基类和 Protocol 应该怎么选
+ABC 强调显式继承，适合定义“必须由子类实现”的接口；`Protocol` 强调结构兼容，适合给没有继承关系的类约定能力。
+
+::: details 详情
+### ABC
+
+```python
+from abc import ABC, abstractmethod
+
+class Repository(ABC):
+    @abstractmethod
+    def get(self, id):
+        ...
+
+class MysqlRepository(Repository):
+    def get(self, id):
+        return {"id": id}
+```
+
+子类必须显式继承 `Repository` 并实现抽象方法，否则不能实例化。
+
+### Protocol
+
+```python
+from typing import Protocol
+
+class SupportsGet(Protocol):
+    def get(self, id) -> dict:
+        ...
+
+def handle(repo: SupportsGet) -> None:
+    print(repo.get(1))
+
+class ExternalRepo:
+    def get(self, id):
+        return {"id": id}
+
+handle(ExternalRepo())
+```
+
+`ExternalRepo` 没有继承 `SupportsGet`，只要结构满足就能通过静态类型检查。
+
+### 如何选择
+
+- 需要运行时强制子类实现接口：用 ABC。
+- 需要对接第三方类或插件，不想让对方继承自己的基类：用 `Protocol`。
+- 接口由自己完全掌控，并且希望明确继承关系：ABC 更直观。
+- 只需要类型检查阶段约束能力：`Protocol` 更灵活。
+
+### 注意事项
+
+- `Protocol` 默认只服务于静态检查，加 `@runtime_checkable` 后才能有限地使用 `isinstance`。
+- ABC 的 `isinstance` 检查是可靠的，因为它基于显式继承或注册。
+- 不要为了“统一接口”在简单场景里强行引入抽象层。
+:::
+
+## 61、Python 生成器的 send、yield from 和 close 有什么用
+`yield` 不只是产出值，也可以接收外部传入的值。`send`、`yield from` 和 `close` 分别用于向生成器传值、委托给子生成器和提前关闭生成器。
+
+::: details 详情
+### send 接收外部值
+
+```python
+def accumulator():
+    total = 0
+    while True:
+        value = yield total
+        if value is None:
+            break
+        total += value
+
+gen = accumulator()
+print(next(gen))     # 0，启动生成器到第一个 yield
+print(gen.send(3))   # 3
+print(gen.send(4))   # 7
+gen.close()
+```
+
+`yield total` 表达式的值就是 `send` 传入的参数。第一次调用必须先 `next()` 或 `send(None)`，否则生成器还没运行到 `yield`，无法接收值。
+
+### yield from 委托子生成器
+
+```python
+def sub():
+    yield 1
+    yield 2
+    return "done"
+
+def parent():
+    result = yield from sub()
+    print(result)  # done
+
+list(parent())  # [1, 2]
+```
+
+`yield from` 会把调用方的 `send`、`throw`、`close` 自动转发给子生成器，并把子生成器的返回值赋给左边的变量。
+
+### close 和清理
+
+```python
+def resource():
+    try:
+        yield "open"
+    finally:
+        print("cleanup")
+
+gen = resource()
+next(gen)
+gen.close()  # 输出 cleanup
+```
+
+`close()` 会在生成器暂停处抛出 `GeneratorExit`，`finally` 里的清理逻辑仍会执行。
+
+### throw 抛出异常
+
+```python
+gen.throw(ValueError("bad"))
+```
+
+`throw` 会在暂停的 `yield` 处抛出异常，可以用于通知生成器中止处理。
+
+### 注意事项
+
+- 生成器只能顺序消费一次，遍历完后再遍历不会重新产生数据。
+- 生成器被 `close()` 后再次 `next()` 会抛出 `StopIteration`。
+- `yield from` 适合拆分复杂的生成器管道，比手写 `for value in sub(): yield value` 更完整。
+- 生成器函数体只在第一次迭代时执行，定义时不会执行任何逻辑。
+:::
+
+## 62、Python 中 naive 和 aware datetime 有什么区别
+naive 时间不包含时区信息，aware 时间包含时区或 UTC 偏移。业务系统存储时间应优先使用 aware 时间，并统一换算成 UTC。
+
+::: details 详情
+### 基本区别
+
+```python
+from datetime import datetime, timezone
+
+naive = datetime.now()              # 不含时区
+aware = datetime.now(timezone.utc)  # 含 UTC 时区
+```
+
+`naive` 只表示“某个地方的时间”，但不知道它是哪个时区；`aware` 能明确对应时间线上的一个时刻。
+
+### 时区转换
+
+```python
+from datetime import timedelta
+
+shanghai_tz = timezone(timedelta(hours=8))
+shanghai_time = aware.astimezone(shanghai_tz)
+```
+
+Python 3.9 起推荐使用标准库 `zoneinfo`：
+
+```python
+from zoneinfo import ZoneInfo
+
+bj_time = datetime.now(ZoneInfo("Asia/Shanghai"))
+```
+
+`zoneinfo` 会正确处理时区的夏令时和历史规则，比手动写固定偏移更可靠。
+
+### 时间戳
+
+```python
+ts = aware.timestamp()
+print(datetime.fromtimestamp(ts, tz=timezone.utc))
+```
+
+aware 时间转时间戳含义明确。naive 时间调用 `timestamp()` 时，Python 会按本机本地时区解释，换台机器可能得到不同结果。
+
+### 存储策略
+
+常见做法：
+
+- 数据库存 UTC aware 时间，例如 PostgreSQL 的 `timestamptz`。
+- 接口传输使用带时区的 ISO 8601 字符串。
+- 只在展示层转换成本地时间。
+
+### 注意事项
+
+- naive 和 aware 时间不能直接比较或相减，否则会抛出 `TypeError`。
+- 不要用 `datetime.now()` 的结果当作全局统一时间标准。
+- `pytz` 是历史方案，新项目优先用标准库 `zoneinfo`。
+- 固定偏移适合简单演示，实际项目涉及夏令时时优先用 `Asia/Shanghai` 这类命名时区。
+:::
+
+## 63、Python 中 functools 和 itertools 有哪些常用工具
+`functools` 提供高阶函数和装饰器工具，`itertools` 提供高效的迭代器组合工具。它们都能减少手写循环，同时保持较低的内存占用。
+
+::: details 详情
+### functools.partial
+
+`partial` 可以提前绑定部分参数：
+
+```python
+from functools import partial
+
+int2 = partial(int, base=2)
+print(int2("1010"))  # 10
+```
+
+适合把通用函数包装成参数固定的版本，常用于回调和配置化调用。
+
+### functools.reduce
+
+```python
+from functools import reduce
+
+print(reduce(lambda a, b: a + b, [1, 2, 3, 4]))  # 10
+```
+
+`reduce` 把序列逐步归并成一个值。多数简单求和场景用内置 `sum` 更清晰。
+
+### itertools.chain 和 islice
+
+```python
+from itertools import chain, islice
+
+print(list(chain([1, 2], [3, 4])))      # [1, 2, 3, 4]
+print(list(islice(range(100), 5)))      # [0, 1, 2, 3, 4]
+```
+
+`chain` 把多个可迭代对象串成一个，`islice` 按范围切片，不会复制完整列表。
+
+### itertools.groupby
+
+```python
+from itertools import groupby
+
+data = sorted([("a", 1), ("b", 2), ("a", 3)], key=lambda x: x[0])
+for key, group in groupby(data, key=lambda x: x[0]):
+    print(key, list(group))
+```
+
+`groupby` 只把相邻的同 key 元素归为一组，因此使用前通常要先排序。
+
+### 其他常见工具
+
+- `count()`：无限递增序列。
+- `cycle()`：无限循环序列。
+- `product()`：笛卡尔积。
+- `accumulate()`：累积计算序列。
+
+### 注意事项
+
+- `itertools` 大多返回迭代器，遍历一次后就被消费掉。
+- `groupby` 和 SQL 的 `GROUP BY` 不同，不会自动全局分组。
+- 需要复用结果时用 `list()` 明确物化，但要注意内存开销。
+- 简单的列表推导式可读性更好，不必强行使用函数式工具。
+:::
+
+## 64、Python 测试中如何 mock 外部依赖
+mock 的目标是把网络请求、数据库、时间等不可控依赖替换成可预测的对象，让测试更快、更稳定，也便于验证调用参数。
+
+::: details 详情
+### 使用 unittest.mock.patch
+
+```python
+from unittest.mock import patch
+
+def test_service():
+    with patch("myapp.client.fetch") as mock_fetch:
+        mock_fetch.return_value = {"ok": True}
+
+        result = service()
+
+        assert result == {"ok": True}
+        mock_fetch.assert_called_once_with("http://example.com")
+```
+
+`return_value` 定义返回值，`assert_called_once_with` 验证函数和参数。
+
+### 模拟异常
+
+```python
+with patch("myapp.client.fetch") as mock_fetch:
+    mock_fetch.side_effect = TimeoutError("timeout")
+
+    try:
+        service()
+    except TimeoutError:
+        pass
+```
+
+`side_effect` 可以是异常，也可以是按调用顺序返回的结果列表。
+
+### 装饰器写法
+
+```python
+@patch("myapp.client.fetch")
+def test_service(mock_fetch):
+    mock_fetch.return_value = {"ok": True}
+    assert service() == {"ok": True}
+```
+
+装饰器会把 mock 对象作为参数注入测试函数，参数顺序是从下往上。
+
+### 和 pytest monkeypatch 的区别
+
+- `monkeypatch` 更适合替换环境变量、配置值和模块属性，测试结束自动恢复。
+- `patch` 更适合替换函数调用，并验证调用次数和参数。
+- 两者可以混用，但不要在同一处同时 patch 同一个目标。
+
+### 测试覆盖率
+
+使用 `pytest-cov` 查看覆盖情况：
+
+```bash
+pytest --cov=myapp --cov-report=term-missing
+```
+
+覆盖率只能说明哪些代码被执行，不能说明断言是否充分。
+
+### 注意事项
+
+- patch 的目标应当是被调用函数查找的名字，也就是“使用处”而不是“定义处”。
+- 不要 mock 被测函数本身，否则测试没有意义。
+- 过度 mock 会让测试通过但真实集成失败，关键链路要有集成测试。
+- mock 的外部行为要和真实依赖保持一致，否则测试会给出错误信心。
+:::
+
+## 65、Python 2 和 Python 3 主要有哪些区别
+Python 2 已在 2020 年停止维护，新项目只应使用 Python 3。了解差异主要是为了阅读老代码或做迁移评估。
+
+::: details 详情
+### 常见差异
+
+| 特性 | Python 2 | Python 3 |
+| --- | --- | --- |
+| `print` | 语句 `print "hi"` | 函数 `print("hi")` |
+| `/` 运算 | 整数相除取整 | 真除法，得到浮点数 |
+| 整除 | `/` | `//` |
+| 文本类型 | `str` 是字节，`unicode` 是文本 | `str` 是文本，`bytes` 是字节 |
+| `range` | 返回列表 | 返回惰性序列 |
+| `xrange` | 存在 | 已移除，统一用 `range` |
+| `dict.keys()` | 返回列表 | 返回视图对象 |
+| 异常捕获 | `except E, e` | `except E as e` |
+| 闭包变量 | 不能用 `nonlocal` | 支持 `nonlocal` |
+| 异步 | 无原生 `async/await` | 支持 `async/await` |
+| 类型注解 | 不支持 | 支持 |
+
+### 编码差异
+
+Python 2 中字符串字面量默认是字节串，处理中文经常需要 `u"中文"`；Python 3 中字符串字面量默认是 Unicode 文本，编码问题集中出现在 `str` 和 `bytes` 的转换边界。
+
+### 迁移思路
+
+- 先补测试，确认现有行为有回归保护。
+- 用工具辅助转换语法，再人工检查语义差异。
+- 优先处理除法、字符串和字典视图这三类最容易出问题的差异。
+- 依赖库没有 Python 3 版本时，考虑替换或隔离旧服务。
+
+### 注意事项
+
+- 不要在新项目里继续写 Python 2 兼容语法。
+- Python 3 内部的小版本差异也要关注，例如 `zoneinfo` 从 3.9 才可用。
+- 迁移时先跑通测试，再逐步替换依赖，避免一次性大爆炸式改造。
 :::

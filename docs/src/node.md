@@ -249,11 +249,12 @@ setTimeout2
 
 补充说明：
 - `process.nextTick` 的优先级
-  - `process.nextTick` 的回调会在当前事件循环阶段结束前执行，优先级高于微任务（如 `Promise.then`）。
+  - `process.nextTick` 队列会在当前同步代码（或当前回调）执行完后立即清空，并且总是先于 Promise 微任务队列（`Promise.then`）执行。
+  - 清空时机有版本差异：Node 11 之前攒到阶段结束才统一清，Node 11 起每执行完一个 timer / immediate 回调就清一次。
 - `setTimeout` 和 `setImmediate` 的顺序
-  - 在 Node.js `中，setTimeout` 和 `setImmediate` 的执行顺序取决于它们的调用时机：
-    - `如果在主线程中调用，setTimeout` 的回调会在 `timers` 阶段执行，而 `setImmediate` 的回调会在 `check` 阶段执行。
-    - 如果在 I/O 回调中调用，`setImmediate` 的回调会优先执行。
+  - 在 Node.js 中，`setTimeout` 和 `setImmediate` 的执行顺序取决于调用位置：
+    - 在主线程中调用时顺序不确定：`setTimeout` 属于 `timers` 阶段，`setImmediate` 属于 `check` 阶段，但 `setTimeout(fn, 0)` 的 0 会被补成 1ms，进 `timers` 阶段时这 1ms 有没有过完取决于进程启动耗时，两者谁先不一定。
+    - 在 I/O 回调中调用时，`setImmediate` 一定先执行：此时已经处在 `poll` 阶段，走完就是 `check` 阶段，而 `timers` 要等下一轮。
 - `await` 的行为：
   - `await` 会暂停当前异步函数的执行，并将后续代码放入微任务队列。
 - 事件循环阶段：
