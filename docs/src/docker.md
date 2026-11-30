@@ -1,7 +1,5 @@
 # Docker
 
-这里用于整理 Docker 和容器镜像相关面试题，后续按镜像、容器、Dockerfile、多阶段构建、缓存、Volume、Network、Compose、镜像安全、运行时权限等方向追加。
-
 ## 1、Docker 镜像分层是什么，有什么好处
 Docker 镜像由多层只读文件系统组成，每一条 Dockerfile 指令通常会生成一层。容器运行时会在镜像层之上增加一个可写层。
 

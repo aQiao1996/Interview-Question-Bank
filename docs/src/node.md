@@ -244,6 +244,9 @@ setTimeout0
 setImmediate
 setTimeout2
 ```
+
+> 注：以上输出基于 Node 12+。Node 10 及以前因 await 规范不同，`promise3` 会先于 `async1 end` 输出（Node 12 起 V8 优化为 1 个 microtick，`async1 end` 提前）。
+
 补充说明：
 - `process.nextTick` 的优先级
   - `process.nextTick` 的回调会在当前事件循环阶段结束前执行，优先级高于微任务（如 `Promise.then`）。
@@ -264,7 +267,7 @@ setTimeout2
 - 非阻塞 I/O
   > - 异步 I/O 操作不会阻塞主线程，任务完成后会将回调函数放入事件队列中等待执行。
 - 任务优先级
-  > - `process.nextTick()` 的优先级高于其他异步任务。
+  > - `process.nextTick()` 的优先级通常高于其他异步任务（在 Node 12+ 的 ESM 模块中，顶层代码本身处于微任务里，Promise 回调会先于 nextTick 执行）。
   > - `setTimeout` 和 `setImmediate` 的优先级取决于事件循环的阶段。
 :::
 
