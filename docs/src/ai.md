@@ -10,6 +10,8 @@ description: AI面试题
 
 流式输出的核心就一句话：服务端一边生成一边往外吐，用户不用等整段回答生成完才看到内容。ChatGPT 那种逐字冒出来的效果，靠的就是它。
 
+![流式输出链路](assets/images/ai/01-streaming.svg)
+
 ::: details 详情
 ### 什么是流式输出
 - 流式输出是指服务端不是等大模型完整生成答案后一次性返回，而是边生成边把内容片段返回给前端。
@@ -144,6 +146,8 @@ app.listen(3000);
 
 `RAG` 全称是 `Retrieval Augmented Generation`，中文通常叫 **检索增强生成**。它的核心思想是：先从业务知识库中检索出和用户问题相关的内容，再把这些内容连同用户问题一起交给大模型生成答案。
 
+![RAG 双链路](assets/images/ai/02-rag.svg)
+
 ::: details 详情
 ### 为什么需要 RAG
 - 大模型本身不一定知道企业内部知识，例如业务文档、接口说明、客服知识库和私有数据。
@@ -225,6 +229,8 @@ RAG 的本质是“先检索，再生成”。它不直接改变大模型本身�
 ## 3、什么是 Function Calling，如何在业务中使用
 
 `Function Calling` 也叫 `Tool Calling`，指的是把一组可调用的业务函数描述给大模型，让模型根据用户意图判断是否需要调用某个函数，并生成结构化参数。真正的函数执行仍然由后端完成，而不是由模型直接操作数据库或调用接口。
+
+![Function Calling 往返流程](assets/images/ai/03-function-calling.svg)
 
 ::: details 详情
 ### 为什么需要 Function Calling
@@ -501,6 +507,8 @@ AI 对话上下文管理的核心是：在有限的 Token 窗口内，保留对�
 
 `Embedding` 是把文本、图片等内容转换成一组数字向量的过程。向量可以表示内容的语义特征，语义越接近的内容，向量距离通常越近。向量检索就是根据向量相似度，从大量内容中找出最相关的数据。
 
+![Embedding 与向量检索](assets/images/ai/06-embedding-search.svg)
+
 ::: details 详情
 ### 为什么需要 Embedding
 - 传统关键词搜索依赖字面匹配，用户换一种说法可能就搜不到。
@@ -595,6 +603,8 @@ Embedding 的作用是把文本语义转换成可计算的向量，向量检索�
 ## 7、说说你对 AI Agent 的理解
 
 `AI Agent` 可以理解为一个能围绕目标进行规划、调用工具、观察结果并继续决策的智能体。普通 AI 对话更像是“问一次答一次”，而 Agent 更强调“为了完成任务，分步骤执行并根据结果调整下一步”。
+
+![Agent 执行循环](assets/images/ai/07-agent-loop.svg)
 
 ::: details 详情
 ### Agent 通常包含什么能力
@@ -1259,6 +1269,8 @@ AI 接口的稳定性设计要覆盖前端状态、请求取消、后端超时�
 
 AI 知识库通常需要支持用户上传文档，然后把文档解析、切分、向量化并存入知识库，后续才能用于 RAG 检索。这个流程不仅是后端任务，前端也需要处理上传限制、进度展示、失败重试和解析状态。
 
+![文件上传与解析流程](assets/images/ai/13-file-pipeline.svg)
+
 ::: details 详情
 ### 整体流程
 - 用户选择文件并上传。
@@ -1779,6 +1791,8 @@ ${context}
 
 `Rerank` 是指在 RAG 检索流程中，先通过向量检索或关键词检索召回一批候选文档，再用更精细的相关性模型对这些候选文档重新排序，选出最适合放入 Prompt 的内容。
 
+![Rerank 重排序流程](assets/images/ai/18-rerank.svg)
+
 ::: details 详情
 ### 为什么需要 Rerank
 - 向量检索擅长快速召回，但排序结果不一定最准确。
@@ -1868,6 +1882,8 @@ Rerank 的作用是在 RAG 中提升“放进 Prompt 的资料质量”。通常
 ## 19、AI 应用中如何做模型选型和模型路由
 
 模型选型是指根据业务场景选择合适的大模型，模型路由是指在运行时根据任务类型、成本、延迟和失败情况，把请求分配给不同模型。真实业务中不建议所有场景都使用同一个最强模型，否则成本和延迟很难控制。
+
+![模型选型与路由](assets/images/ai/19-model-routing.svg)
 
 ::: details 详情
 ### 为什么需要模型选型
@@ -2088,6 +2104,8 @@ async function uploadImage(file) {
 ## 21、如何实现 AI 对话的中断、重新生成和继续生成
 
 AI 对话应用不能只实现“发送问题、展示回答”，还需要支持中断、重新生成和继续生成。因为大模型回答通常是流式返回的，生成过程可能很长，用户也可能对结果不满意，或者模型因为长度限制没有生成完。
+
+![中断、重新生成与继续生成](assets/images/ai/21-interrupt-regen.svg)
 
 ::: details 详情
 ### 这三个操作分别是什么
@@ -4085,6 +4103,8 @@ Agent 能调用工具后，风险不再只是“回答错”，还可能变成�
 ## 43、前端如何展示 AI 生成过程中的状态
 AI 生成过程通常比普通接口更慢、更不确定，前端需要清晰展示排队、生成、工具调用、完成、失败和取消等状态。
 
+![前端生成状态机](assets/images/ai/43-frontend-status.svg)
+
 ::: details 详情
 ### 常见状态
 
@@ -4422,6 +4442,8 @@ modelC + promptV1 + evalSet
 ## 49、AI 流式输出如何选择 SSE、WebSocket 和 fetch stream
 AI 流式输出可以用 SSE、WebSocket 或 fetch stream 实现，选择时要看通信方向、兼容性、服务端复杂度和业务交互需求。
 
+![流式输出传输方式对比](assets/images/ai/49-stream-protocols.svg)
+
 ::: details 详情
 ### SSE
 
@@ -4664,6 +4686,8 @@ const reader = response.body.getReader();
 ## 53、RAG 中混合检索是什么
 混合检索是指同时使用关键词检索、向量检索和重排序等方式召回资料，弥补单一检索方式的不足。
 
+![混合检索流程](assets/images/ai/53-hybrid-search.svg)
+
 ::: details 详情
 ### 为什么需要混合检索
 
@@ -4816,6 +4840,8 @@ AI 生成内容在业务中使用时，需要关注训练数据来源、用户�
 ## 56、MCP 是什么，适合解决什么问题
 MCP（Model Context Protocol）可以理解为一种让 AI 应用和外部工具、数据源、上下文服务标准化连接的协议。它的核心价值是把模型和工具之间的集成方式抽象出来，减少每个应用重复适配不同工具的成本。
 
+![MCP 架构](assets/images/ai/56-mcp.svg)
+
 ::: details 详情
 ### 为什么需要 MCP
 
@@ -4918,6 +4944,8 @@ GraphRAG 会从文档中抽取：
 
 ## 58、RAG 和微调应该如何选择
 RAG 和微调解决的问题不同。RAG 更适合给模型补充外部知识，微调更适合让模型学习稳定的输出风格、任务格式或特定能力。
+
+![RAG 与微调的选择](assets/images/ai/58-rag-vs-finetune.svg)
 
 ::: details 详情
 ### RAG 适合什么
@@ -5371,6 +5399,8 @@ AI 应用中用户输入往往很开放，但后端能力通常是分类型的�
 
 一句话：Transformer 干的事就是"每个 token 都回头看一遍句子里所有 token，按相关程度加权取信息"，这个动作叫自注意力。它把 RNN 的顺序依赖换成了可以并行的矩阵运算，这是大模型能规模化的前提。
 
+![Transformer 自注意力](assets/images/ai/65-self-attention.svg)
+
 ::: details 详情
 ### 先看它解决的问题
 
@@ -5546,6 +5576,8 @@ GPT 系列用字节级 BPE：先把文本转成 UTF-8 字节，再在字节上�
 
 一句话：三步——预训练让它"会接话"，SFT 让它"会听指令"，对齐让它"懂分寸"。
 
+![大模型训练三阶段](assets/images/ai/69-training-stages.svg)
+
 ::: details 详情
 ### 三个阶段一览
 
@@ -5601,6 +5633,8 @@ loss = -log P(北京 | 中国的首都是)
 ## 70、LoRA 微调是怎么回事
 
 一句话：LoRA 不改原模型权重，只在旁边挂两个小矩阵学"增量"，训练完还能合并回去，所以显存小、切换成本低。
+
+![LoRA 低秩微调](assets/images/ai/70-lora.svg)
 
 ::: details 详情
 ### 全参微调贵在哪
@@ -5712,6 +5746,8 @@ DPO（Direct Preference Optimization）直接用偏好对构造损失，把"奖�
 
 一句话：把一个大模型拆成很多"专家"子网络，每个 token 只走其中几个——总参数很大，但单次计算量只按激活的那部分算。
 
+![MoE 混合专家](assets/images/ai/72-moe.svg)
+
 ::: details 详情
 ### 结构
 
@@ -5753,6 +5789,8 @@ FLOPs 只跟激活参数走，所以同样的算力预算下，MoE 能塞进多�
 ## 73、KV Cache 是什么，大模型推理慢在哪
 
 一句话：生成是逐 token 的，每生成一个新 token 都要和前面所有 token 算注意力。KV Cache 就是把前面算过的 K/V 存下来，避免重复计算——代价是吃显存。
+
+![KV Cache 原理](assets/images/ai/73-kv-cache.svg)
 
 ::: details 详情
 ### 没有 cache 会怎样
@@ -5979,6 +6017,8 @@ KV Cache 大小 ≈ 2 × 层数 × KV 头数 × head_dim × 序列长度 × batc
 ## 78、向量检索的索引是怎么做的
 
 一句话：精确找最近邻要跟库里每条向量算一遍距离，规模一大就扛不住。所以工程上用"近似最近邻"（ANN）——牺牲一点点召回率，换几个数量级的速度。
+
+![向量检索索引](assets/images/ai/78-vector-index.svg)
 
 ::: details 详情
 ### 精确检索为什么不行
@@ -6222,6 +6262,8 @@ Thought（我现在要干什么）
 
 一句话：语音 Agent 就是 ASR 把话转成文字、LLM 处理、TTS 再读出来——难点不在模型，而在"实时"和"打断"。
 
+![语音对话 Agent 链路](assets/images/ai/82-voice-agent.svg)
+
 ::: details 详情
 ### 基本链路
 
@@ -6270,6 +6312,8 @@ Thought（我现在要干什么）
 ## 83、多模态大模型是怎么理解图片的
 
 一句话：把图片切成小块、编码成"视觉 token"，再和文字 token 拼成一个序列，一起喂给语言模型。
+
+![多模态大模型理解图片](assets/images/ai/83-vision-language.svg)
 
 ::: details 详情
 ### 视觉怎么进语言模型
