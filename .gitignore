@@ -28,3 +28,7 @@ docs/.vitepress/dist
 .history/
 .workbuddy/
 .claude/
+
+# 本地部署手册与脚本（含服务器凭据，勿提交）
+DEPLOY.md
+scripts/
